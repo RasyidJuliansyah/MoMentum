@@ -183,9 +183,13 @@ struct SettingsView: View {
                 .pickerStyle(.menu)
                 .tint(MColor.n600)
             }
-            Divider()
-            deviceRow("exclamationmark.triangle", "Profil instalasi") {
-                profileBadge
+            // Build TestFlight/App Store tidak punya profil instalasi (dan tidak kedaluwarsa 7 hari),
+            // jadi barisnya hanya muncul untuk build yang dipasang dari Xcode.
+            if ProvisioningProfile.currentStatus() != .unavailable {
+                Divider()
+                deviceRow("exclamationmark.triangle", "Profil instalasi") {
+                    profileBadge
+                }
             }
         }
         .padding(.horizontal, MSpace.md)
@@ -217,8 +221,7 @@ struct SettingsView: View {
     private var profileBadge: some View {
         switch ProvisioningProfile.currentStatus() {
         case .unavailable:
-            Text("Tidak ada (simulator)")
-                .foregroundStyle(MColor.n600)
+            EmptyView()
         case .expired:
             badge("Kedaluwarsa", MColor.danger, MColor.dangerBg)
         case .expiring(let days):
