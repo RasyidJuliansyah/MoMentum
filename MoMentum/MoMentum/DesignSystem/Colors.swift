@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Color {
-    /// Warna dari nilai hex 0xRRGGBB, sesuai variable `MoMentum / Color` di Figma.
+    /// Warna dari nilai hex 0xRRGGBB.
     init(hex: UInt32) {
         self.init(
             .sRGB,
@@ -12,25 +12,25 @@ extension Color {
     }
 }
 
-/// Token warna MoMentum. Sumber: variable collection `MoMentum / Color` di Figma
-/// (lihat docs/design-handoff.md bagian 3). Warna aksen app (`AccentColor`) = `brand700`.
+/// Token warna MoMentum. Sumber: palet brand Skolla (rich-electric-blue #0E97D6, sky, slate).
+/// Figma dan docs/design-handoff.md masih memakai palet hijau lama. Warna aksen app (`AccentColor`) = `brand700`.
 enum MColor {
-    // Brand (hijau evergreen)
-    static let brand900 = Color(hex: 0x163A30)
-    static let brand700 = Color(hex: 0x2C5E4F) // warna utama: tombol rekam, tab aktif
-    static let brand500 = Color(hex: 0x4F8574)
-    static let brand300 = Color(hex: 0x9FC2B5)
-    static let brand100 = Color(hex: 0xDCEAE4)
-    static let brand50 = Color(hex: 0xEEF4F1)
+    // Brand (biru Skolla)
+    static let brand900 = Color(hex: 0x0B5E86)
+    static let brand700 = Color(hex: 0x0E97D6) // warna utama: tombol rekam, tab aktif
+    static let brand500 = Color(hex: 0x4FB4E3)
+    static let brand300 = Color(hex: 0x9FD7F0)
+    static let brand100 = Color(hex: 0xD0F2FF)
+    static let brand50 = Color(hex: 0xE1F4FC)
 
-    // Neutral
+    // Neutral (slate)
     static let n0 = Color(hex: 0xFFFFFF)
-    static let n50 = Color(hex: 0xF5F7F6)
-    static let n100 = Color(hex: 0xEBEFED)
-    static let n200 = Color(hex: 0xDCE2DF)
-    static let n400 = Color(hex: 0xA3ADA8)
-    static let n600 = Color(hex: 0x66716C) // teks sekunder
-    static let n900 = Color(hex: 0x101714) // teks utama, tombol primer
+    static let n50 = Color(hex: 0xF8FAFC)
+    static let n100 = Color(hex: 0xF1F5F9)
+    static let n200 = Color(hex: 0xE2E8F0)
+    static let n400 = Color(hex: 0x94A3B8)
+    static let n600 = Color(hex: 0x64748B) // teks sekunder
+    static let n900 = Color(hex: 0x0F172A) // teks utama, tombol primer
 
     // Aksen dan status
     static let record = Color(hex: 0xF25C2A) // titik merah saat merekam
@@ -42,5 +42,5 @@ enum MColor {
     static let dangerBg = Color(hex: 0xFBE6E6)
     static let success = Color(hex: 0x2E8A5C)
     static let successBg = Color(hex: 0xDFF2E8)
-    static let neutralBg = Color(hex: 0xEBEFED)
+    static let neutralBg = Color(hex: 0xF1F5F9)
 }
