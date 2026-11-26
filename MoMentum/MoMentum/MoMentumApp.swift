@@ -65,6 +65,8 @@ struct MoMentumApp: App {
             for meeting in unfinished {
                 processor.process(meeting)
             }
+            // Jangan lapor selesai ke iOS sebelum pekerjaannya selesai (atau waktu habis).
+            await processor.waitUntilIdle()
         }
     }
 

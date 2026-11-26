@@ -13,27 +13,37 @@ import UIKit
 enum BackgroundTaskCoordinator {
     /// Harus sama dengan key di `BGTaskSchedulerPermittedIdentifiers`, `Info.plist`.
     static let processingTaskIdentifier = "com.momentum.processing"
+    /// App refresh: jendela singkat (±30 detik) yang lebih sering diberikan iOS daripada processing.
+    /// Cukup untuk mengecek hasil transkripsi di server dan mengambilnya.
+    static let refreshTaskIdentifier = "com.momentum.refresh"
 
     /// Dipanggil sekali di `MoMentumApp.init` (sebelum scene muncul), sesuai dokumentasi Apple.
+    /// `handler` harus menunggu sampai pekerjaan selesai: begitu `setTaskCompleted` dipanggil,
+    /// iOS langsung membekukan app lagi.
     static func registerBackgroundTask(handler: @escaping @Sendable () async -> Void) {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: processingTaskIdentifier, using: nil) { task in
-            let bgTask = task as! BGProcessingTask
-            let work = Task {
-                await handler()
-                bgTask.setTaskCompleted(success: true)
-            }
-            bgTask.expirationHandler = {
-                work.cancel()
+        for identifier in [processingTaskIdentifier, refreshTaskIdentifier] {
+            BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+                let work = Task {
+                    await handler()
+                    task.setTaskCompleted(success: !Task.isCancelled)
+                }
+                task.expirationHandler = {
+                    work.cancel()
+                }
             }
         }
     }
 
-    /// Dipanggil `MeetingProcessor` saat ada meeting dengan status `.queued`/`.processing`
-    /// dan app akan ke background, supaya iOS tahu ada kerjaan lanjutan.
+    /// Dipanggil saat app ke background dan masih ada meeting `.queued`/`.processing`, supaya iOS
+    /// membangunkan app untuk melanjutkan proses walaupun app tidak dibuka.
     static func scheduleProcessingContinuation() {
-        let request = BGProcessingTaskRequest(identifier: processingTaskIdentifier)
-        request.requiresNetworkConnectivity = true
-        try? BGTaskScheduler.shared.submit(request)
+        let processing = BGProcessingTaskRequest(identifier: processingTaskIdentifier)
+        processing.requiresNetworkConnectivity = true
+        try? BGTaskScheduler.shared.submit(processing)
+
+        let refresh = BGAppRefreshTaskRequest(identifier: refreshTaskIdentifier)
+        refresh.earliestBeginDate = Date(timeIntervalSinceNow: 10 * 60)
+        try? BGTaskScheduler.shared.submit(refresh)
     }
 
     #if canImport(UIKit)

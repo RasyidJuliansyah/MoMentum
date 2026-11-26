@@ -6,10 +6,12 @@
 	<array>
 		<string>audio</string>
 		<string>processing</string>
+		<string>fetch</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.momentum.processing</string>
+		<string>com.momentum.refresh</string>
 	</array>
 </dict>
 </plist>

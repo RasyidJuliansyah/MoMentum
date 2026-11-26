@@ -69,7 +69,7 @@ final class HistoryUITests: XCTestCase {
         weekly.tap()
 
         XCTAssertTrue(element(app, startingWith: "Ringkasan, action items & MoM").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, startingWith: "App boleh ditutup").exists)
+        XCTAssertTrue(element(app, startingWith: "Sedang mengunggah").exists)
         attach(app, "05-memproses")
     }
 

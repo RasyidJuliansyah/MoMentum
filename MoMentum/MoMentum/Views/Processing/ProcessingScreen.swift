@@ -133,8 +133,7 @@ struct ProcessingScreen: View {
         case .recorded:
             NoteBox(systemImage: "tray", text: "Belum diproses. Ketuk Proses sekarang untuk mulai.")
         case .processing:
-            // PRD: "Proses di background" dan "Notifikasi MoM siap" (PLAN-logic D9, L6.2).
-            NoteBox(systemImage: "bell", text: "App boleh ditutup. Proses tetap jalan dan kamu dapat notifikasi saat MoM siap.")
+            NoteBox(systemImage: content.processingNote.systemImage, text: content.processingNote.text)
         case .done:
             EmptyView()
         }

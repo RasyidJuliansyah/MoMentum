@@ -52,6 +52,26 @@ struct ProcessingContent: Equatable {
         currentStepIndex.map { "Langkah \($0 + 1) dari \(Self.stepTitles.count)" }
     }
 
+    struct Note: Equatable {
+        var systemImage: String
+        var text: String
+    }
+
+    /// Catatan layar 05 saat diproses. Jujur soal kapan app boleh ditutup:
+    /// - upload: lewat background session iOS, jadi layar boleh dikunci;
+    /// - transkripsi: berjalan di server vendor, app aman ditutup;
+    /// - ringkasan: permintaan ke LLM butuh app tetap berjalan sampai selesai.
+    var processingNote: Note {
+        switch currentStepIndex {
+        case 2:
+            Note(systemImage: "checkmark.icloud", text: "Aman ditutup. Rekaman sudah terunggah dan transkripsi berjalan di server. Hasilnya diambil otomatis saat app dibuka lagi.")
+        case 3:
+            Note(systemImage: "sparkles", text: "Membuat ringkasan (±1–3 menit). Biarkan app terbuka sampai selesai.")
+        default:
+            Note(systemImage: "icloud.and.arrow.up", text: "Sedang mengunggah rekaman. Layar boleh dikunci, upload tetap jalan di latar belakang.")
+        }
+    }
+
     /// Catatan bawah layar 13.
     var retryNote: String {
         "Rekaman tetap aman di iPhone. Coba lagi melanjutkan dari langkah yang gagal, tanpa merekam ulang."

@@ -88,6 +88,23 @@ final class ProcessingPresentationTests: XCTestCase {
         XCTAssertNil(ProcessingContent(meeting: meeting).currentStepIndex)
     }
 
+    /// Catatan layar 05 jujur soal boleh-tidaknya app ditutup, sesuai langkah yang berjalan.
+    func testProcessingNoteFollowsCurrentStep() throws {
+        let container = try ModelContainer(for: Meeting.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let meeting = Meeting(title: "Weekly", status: .processing)
+        container.mainContext.insert(meeting)
+
+        meeting.processingStep = .saved
+        XCTAssertTrue(ProcessingContent(meeting: meeting).processingNote.text.hasPrefix("Sedang mengunggah"))
+
+        meeting.processingStep = .uploaded
+        let transcribing = ProcessingContent(meeting: meeting).processingNote
+        XCTAssertTrue(transcribing.text.hasPrefix("Aman ditutup"), transcribing.text)
+
+        meeting.processingStep = .transcribing
+        XCTAssertTrue(ProcessingContent(meeting: meeting).processingNote.text.hasPrefix("Membuat ringkasan"))
+    }
+
     // MARK: Format
 
     func testStorageFormatUsesIndonesianDecimalComma() {

@@ -321,6 +321,26 @@ final class MeetingProcessorTests: XCTestCase {
         XCTAssertEqual(meeting.processingStep, .transcribing, "Transkrip tersimpan, Coba lagi hanya mengulang ringkasan")
         XCTAssertTrue(meeting.lastErrorMessage?.contains("sibuk") ?? false, meeting.lastErrorMessage ?? "")
     }
+
+    // MARK: - Background task iOS
+
+    /// Bug: handler background task melapor selesai ke iOS sebelum proses berjalan, jadi app langsung
+    /// dibekukan lagi. `waitUntilIdle` baru selesai setelah meeting selesai diproses.
+    func testWaitUntilIdleReturnsAfterProcessingFinishes() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Rapat")
+        let transcription = FakeTranscriptionProvider(
+            submitResult: .success("job-1"),
+            pollResult: .success(TranscriptResult(provider: "fake", utterances: []))
+        )
+        let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "OK", topics: [], decisions: [], actionItems: [])))
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in })
+
+        processor.process(meeting)
+        await processor.waitUntilIdle(pollInterval: .milliseconds(10))
+
+        XCTAssertEqual(meeting.status, .done)
+    }
 }
 
 // MARK: - Test doubles

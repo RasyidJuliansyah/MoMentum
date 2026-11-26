@@ -71,6 +71,15 @@ final class MeetingProcessor {
 
     // MARK: - API untuk UI (L6.3)
 
+    /// Tunggu sampai tidak ada meeting yang sedang atau akan diproses. Dipakai background task iOS:
+    /// task baru boleh dilaporkan selesai setelah pekerjaan benar-benar selesai. Berhenti kalau
+    /// task dibatalkan (waktu background habis); meeting tetap `.processing` dan lanjut nanti.
+    func waitUntilIdle(pollInterval: Duration = .milliseconds(500)) async {
+        while activeMeetingID != nil || !pendingQueue.isEmpty {
+            do { try await Task.sleep(for: pollInterval) } catch { return }
+        }
+    }
+
     /// Dipanggil saat "Simpan & proses" ditekan, app diluncurkan/kembali ke depan dengan meeting
     /// `.queued`/`.processing` tertinggal, atau koneksi pulih (`NetworkMonitor`).
     func process(_ meeting: Meeting) {
