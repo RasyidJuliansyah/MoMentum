@@ -71,6 +71,22 @@ final class MeetingProcessor {
 
     // MARK: - API untuk UI (L6.3)
 
+    /// Lanjutkan semua meeting yang belum selesai (`.queued`/`.processing`). Dipanggil background task
+    /// iOS dan saat permintaan background (upload/ringkasan) selesai ketika app di belakang.
+    func resumeUnfinished() {
+        let queued = MeetingStatus.queued
+        let processing = MeetingStatus.processing
+        let unfinished = (try? modelContext.fetch(
+            FetchDescriptor<Meeting>(
+                predicate: #Predicate { $0.status == queued || $0.status == processing },
+                sortBy: [SortDescriptor(\.createdAt)]
+            )
+        )) ?? []
+        for meeting in unfinished {
+            process(meeting)
+        }
+    }
+
     /// Tunggu sampai tidak ada meeting yang sedang atau akan diproses. Dipakai background task iOS:
     /// task baru boleh dilaporkan selesai setelah pekerjaan benar-benar selesai. Berhenti kalau
     /// task dibatalkan (waktu background habis); meeting tetap `.processing` dan lanjut nanti.

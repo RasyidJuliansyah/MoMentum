@@ -11,7 +11,7 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
     private let session: URLSession
     private let uploader: AudioUploading
 
-    /// - Parameter uploader: cara mengirim file audio. App memakai `BackgroundAudioUploader.shared`
+    /// - Parameter uploader: cara mengirim file audio. App memakai `TransportAudioUploader.background`
     ///   (tetap jalan saat layar dikunci); default `ForegroundAudioUploader` dengan `session` yang sama.
     init(
         baseURL: URL = URL(string: "https://api.assemblyai.com")!,

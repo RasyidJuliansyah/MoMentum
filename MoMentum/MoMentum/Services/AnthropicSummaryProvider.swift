@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// `SummaryProvider` untuk Claude lewat Anthropic Messages API (`POST /v1/messages`), tanpa SDK
@@ -13,18 +14,21 @@ final class AnthropicSummaryProvider: SummaryProvider {
     private let baseURL: URL
     private let model: String
     private let apiKeyProvider: () -> String?
-    private let session: URLSession
+    private let transport: HTTPTransport
 
+    /// - Parameter transport: cara mengirim. App memakai `BackgroundTransfer.shared` supaya ringkasan
+    ///   tetap dibuat walaupun app ditutup; default `URLSession` biasa (`session`) untuk tes.
     init(
         baseURL: URL = URL(string: "https://api.anthropic.com/v1")!,
         model: String = AnthropicSummaryProvider.defaultModel,
         apiKeyProvider: @escaping () -> String? = { KeychainStore.get(.llmAPIKey) },
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        transport: HTTPTransport? = nil
     ) {
         self.baseURL = baseURL
         self.model = model
         self.apiKeyProvider = apiKeyProvider
-        self.session = session
+        self.transport = transport ?? ForegroundTransport(session: session)
     }
 
     func summarize(_ input: SummaryInput) async throws -> SummaryResult {
@@ -42,18 +46,34 @@ final class AnthropicSummaryProvider: SummaryProvider {
         // API mengulang di model cadangan dalam panggilan yang sama.
         request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: Self.requestBody(model: model, input: input))
+        // `.sortedKeys`: body yang sama → kunci yang sama, supaya permintaan yang terputus disambung,
+        // bukan dikirim ulang.
+        let body = try JSONSerialization.data(
+            withJSONObject: Self.requestBody(model: model, input: input),
+            options: [.sortedKeys]
+        )
+        let key = Self.requestKey(for: body)
+        let bodyFile = TransferDirectories.directory("Bodies").appendingPathComponent(key + ".json")
+        try body.write(to: bodyFile, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: bodyFile) }
 
+        let status: Int
         let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
-        } catch let error as URLError {
-            throw SummaryError.network(error.localizedDescription)
+            (status, data) = try await transport.send(request, bodyFile: bodyFile, key: key)
+        } catch TransferError.network(let message) {
+            throw SummaryError.network(message)
         }
+        // Respons sudah sampai: jangan dipakai lagi. Generate ulang berikutnya harus membuat ringkasan baru.
+        transport.forget(key: key)
 
-        try Self.checkResponse(response, data: data)
+        try Self.checkStatus(status, data: data)
         return try Self.parse(data)
+    }
+
+    /// "summary-<sha256 body>": sama untuk input yang sama, beda kalau transkrip/nama speaker berubah.
+    static func requestKey(for body: Data) -> String {
+        "summary-" + SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
     }
 
     static func requestBody(model: String, input: SummaryInput) -> [String: Any] {
@@ -97,11 +117,8 @@ final class AnthropicSummaryProvider: SummaryProvider {
         ],
     ]
 
-    private static func checkResponse(_ response: URLResponse, data: Data) throws {
-        guard let http = response as? HTTPURLResponse else {
-            throw SummaryError.network("Respons bukan HTTP")
-        }
-        switch http.statusCode {
+    private static func checkStatus(_ statusCode: Int, data: Data) throws {
+        switch statusCode {
         case 200..<300:
             return
         case 401, 403:
@@ -109,7 +126,7 @@ final class AnthropicSummaryProvider: SummaryProvider {
         case let status where HTTPStatus.isTemporary(status):
             throw SummaryError.serverBusy("Ringkasan gagal (\(status)): \(errorMessage(from: data))")
         default:
-            throw SummaryError.vendor("Ringkasan gagal (\(http.statusCode)): \(errorMessage(from: data))")
+            throw SummaryError.vendor("Ringkasan gagal (\(statusCode)): \(errorMessage(from: data))")
         }
     }
 
@@ -158,7 +175,7 @@ final class AutoSummaryProvider: SummaryProvider {
 
     init(
         apiKeyProvider: @escaping () -> String? = { KeychainStore.get(.llmAPIKey) },
-        anthropic: SummaryProvider = AnthropicSummaryProvider(),
+        anthropic: SummaryProvider = AnthropicSummaryProvider(transport: BackgroundTransfer.shared),
         openAICompatible: SummaryProvider = OpenAICompatibleSummaryProvider(
             baseURL: URL(string: "https://api.openai.com/v1")!,
             model: "gpt-4o-mini"

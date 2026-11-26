@@ -139,6 +139,44 @@ final class AnthropicSummaryProviderTests: XCTestCase {
         }
     }
 
+    // MARK: Background transport
+
+    /// Permintaan yang sama mendapat kunci yang sama (disambung setelah app ditutup, tidak dibayar dua
+    /// kali); transkrip berbeda → kunci berbeda. Respons dilupakan setelah dipakai.
+    func testTransportKeyIsStablePerInputAndForgottenAfterUse() async throws {
+        let json = #"{"summaryText":"S","topics":[],"decisions":[],"actionItems":[]}"#
+        let transport = FakeTransport(response: (200, messageResponse(json: json)))
+        let provider = AnthropicSummaryProvider(apiKeyProvider: { "sk-ant-PALSU" }, transport: transport)
+
+        _ = try await provider.summarize(input)
+        _ = try await provider.summarize(input)
+        var changed = input
+        changed.transcript[0].speakerName = "Dina"
+        _ = try await provider.summarize(changed)
+
+        XCTAssertEqual(transport.sentKeys.count, 3)
+        XCTAssertEqual(transport.sentKeys[0], transport.sentKeys[1], "Input sama → kunci sama")
+        XCTAssertNotEqual(transport.sentKeys[0], transport.sentKeys[2], "Nama speaker berubah → permintaan baru")
+        XCTAssertTrue(transport.sentKeys[0].hasPrefix("summary-"))
+        XCTAssertEqual(transport.forgottenKeys, transport.sentKeys)
+        XCTAssertEqual(transport.lastRequest?.value(forHTTPHeaderField: "x-api-key"), "sk-ant-PALSU")
+        let body = try XCTUnwrap(transport.lastBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual(body["model"] as? String, "claude-opus-5-5")
+    }
+
+    func testTransportNetworkErrorBecomesSummaryNetwork() async {
+        let provider = AnthropicSummaryProvider(
+            apiKeyProvider: { "sk-ant-PALSU" },
+            transport: FakeTransport(error: TransferError.network("koneksi terputus"))
+        )
+        do {
+            _ = try await provider.summarize(input)
+            XCTFail("Harus melempar")
+        } catch {
+            XCTAssertEqual(error as? SummaryError, .network("koneksi terputus"))
+        }
+    }
+
     // MARK: AutoSummaryProvider
 
     func testAutoProviderRoutesByKeyPrefix() async throws {

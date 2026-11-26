@@ -60,13 +60,13 @@ struct ProcessingContent: Equatable {
     /// Catatan layar 05 saat diproses. Jujur soal kapan app boleh ditutup:
     /// - upload: lewat background session iOS, jadi layar boleh dikunci;
     /// - transkripsi: berjalan di server vendor, app aman ditutup;
-    /// - ringkasan: permintaan ke LLM butuh app tetap berjalan sampai selesai.
+    /// - ringkasan: permintaan ke Claude juga lewat background session, app aman ditutup.
     var processingNote: Note {
         switch currentStepIndex {
         case 2:
             Note(systemImage: "checkmark.icloud", text: "Aman ditutup. Rekaman sudah terunggah dan transkripsi berjalan di server. Hasilnya diambil otomatis saat app dibuka lagi.")
         case 3:
-            Note(systemImage: "sparkles", text: "Membuat ringkasan (±1–3 menit). Biarkan app terbuka sampai selesai.")
+            Note(systemImage: "sparkles", text: "Aman ditutup. Ringkasan sedang dibuat (±1–3 menit) dan kamu dapat notifikasi saat MoM siap.")
         default:
             Note(systemImage: "icloud.and.arrow.up", text: "Sedang mengunggah rekaman. Layar boleh dikunci, upload tetap jalan di latar belakang.")
         }

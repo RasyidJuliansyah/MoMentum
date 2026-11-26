@@ -43,8 +43,8 @@ struct MoMentumApp: App {
         let processor = MeetingProcessor(
             modelContext: context,
             // Upload lewat background session: tetap jalan saat layar dikunci atau app ditutup.
-            transcriptionProvider: AssemblyAITranscriptionProvider(uploader: BackgroundAudioUploader.shared),
-            // Key `sk-ant-` ke Claude, key lain ke endpoint OpenAI-compatible.
+            transcriptionProvider: AssemblyAITranscriptionProvider(uploader: TransportAudioUploader.background),
+            // Key `sk-ant-` ke Claude (lewat background session juga), key lain ke endpoint OpenAI-compatible.
             summaryProvider: AutoSummaryProvider()
         )
         meetingProcessor = processor
@@ -57,16 +57,14 @@ struct MoMentumApp: App {
         // L6.2: lanjutan proses dibangunkan iOS lewat BGTaskScheduler (D9). Harus didaftarkan
         // sebelum scene muncul (dokumentasi Apple), jadi di sini, bukan di `.task` view.
         BackgroundTaskCoordinator.registerBackgroundTask {
-            let queued = MeetingStatus.queued
-            let processing = MeetingStatus.processing
-            let unfinished = (try? context.fetch(
-                FetchDescriptor<Meeting>(predicate: #Predicate { $0.status == queued || $0.status == processing })
-            )) ?? []
-            for meeting in unfinished {
-                processor.process(meeting)
-            }
+            await processor.resumeUnfinished()
             // Jangan lapor selesai ke iOS sebelum pekerjaannya selesai (atau waktu habis).
             await processor.waitUntilIdle()
+        }
+        // Upload/ringkasan selesai saat app di belakang: iOS membangunkan app sebentar. Lanjutkan proses
+        // supaya MoM tersimpan dan notifikasi "MoM siap" terkirim tanpa menunggu app dibuka.
+        NotificationCenter.default.addObserver(forName: .backgroundTransferCompleted, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { processor.resumeUnfinished() }
         }
     }
 

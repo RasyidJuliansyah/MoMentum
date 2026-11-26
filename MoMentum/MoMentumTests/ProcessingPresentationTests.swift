@@ -102,7 +102,7 @@ final class ProcessingPresentationTests: XCTestCase {
         XCTAssertTrue(transcribing.text.hasPrefix("Aman ditutup"), transcribing.text)
 
         meeting.processingStep = .transcribing
-        XCTAssertTrue(ProcessingContent(meeting: meeting).processingNote.text.hasPrefix("Membuat ringkasan"))
+        XCTAssertTrue(ProcessingContent(meeting: meeting).processingNote.text.contains("Ringkasan sedang dibuat"))
     }
 
     // MARK: Format

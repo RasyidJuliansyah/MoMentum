@@ -5,24 +5,68 @@ import XCTest
 /// dan provider memakai uploader dengan kunci per meeting.
 final class BackgroundAudioUploaderTests: XCTestCase {
 
-    private func makeStore() -> UploadResultStore {
-        let suite = "upload-tests-\(UUID().uuidString)"
-        return UploadResultStore(defaults: UserDefaults(suiteName: suite)!)
+    private func makeStore() -> TransferResultStore {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("transfer-tests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return TransferResultStore(directory: dir)
     }
 
-    // MARK: UploadResultStore
+    // MARK: TransferResultStore
 
     func testStoredResultIsReusedUntilExpired() {
         let store = makeStore()
         let now = Date()
-        store.save("https://cdn.assemblyai.com/upload/a", for: "seg-1.m4a", now: now)
+        let body = Data(#"{"upload_url":"https://cdn/a"}"#.utf8)
+        store.save(status: 200, data: body, for: "AB12-seg1.m4a", now: now)
 
-        XCTAssertEqual(store.result(for: "seg-1.m4a", now: now.addingTimeInterval(3600)), "https://cdn.assemblyai.com/upload/a")
-        XCTAssertNil(store.result(for: "seg-1.m4a", now: now.addingTimeInterval(21 * 3600)), "Lewat 20 jam: unggah ulang")
+        let hit = store.result(for: "AB12-seg1.m4a", now: now.addingTimeInterval(3600))
+        XCTAssertEqual(hit?.status, 200)
+        XCTAssertEqual(hit?.data, body)
+        XCTAssertNil(store.result(for: "AB12-seg1.m4a", now: now.addingTimeInterval(21 * 3600)), "Lewat 20 jam: kirim ulang")
         XCTAssertNil(store.result(for: "lain.m4a", now: now))
 
-        store.remove("seg-1.m4a")
-        XCTAssertNil(store.result(for: "seg-1.m4a", now: now))
+        store.remove("AB12-seg1.m4a")
+        XCTAssertNil(store.result(for: "AB12-seg1.m4a", now: now))
+    }
+
+    // MARK: TransportAudioUploader
+
+    func testAudioUploaderSendsFileWithKeyAndForgetsErrorResponses() async throws {
+        let ok = FakeTransport(response: (200, Data(#"{"upload_url":"https://cdn/x"}"#.utf8)))
+        let uploader = TransportAudioUploader(transport: ok)
+        let url = try await uploader.upload(
+            fileURL: URL(fileURLWithPath: "/tmp/rapat.m4a"),
+            to: URL(string: "https://api.assemblyai.com/v2/upload")!,
+            apiKey: "aai-PALSU",
+            key: "seg-1.m4a"
+        )
+        XCTAssertEqual(url, "https://cdn/x")
+        XCTAssertEqual(ok.sentKeys, ["seg-1.m4a"])
+        XCTAssertEqual(ok.lastRequest?.value(forHTTPHeaderField: "authorization"), "aai-PALSU")
+        XCTAssertTrue(ok.forgottenKeys.isEmpty, "Hasil upload disimpan sampai job dibuat")
+
+        let busy = FakeTransport(response: (503, Data()))
+        do {
+            _ = try await TransportAudioUploader(transport: busy).upload(
+                fileURL: URL(fileURLWithPath: "/tmp/rapat.m4a"),
+                to: URL(string: "https://api.assemblyai.com/v2/upload")!,
+                apiKey: "aai-PALSU",
+                key: "seg-1.m4a"
+            )
+            XCTFail("Harus gagal")
+        } catch TranscriptionError.serverBusy {}
+        XCTAssertEqual(busy.forgottenKeys, ["seg-1.m4a"], "Respons error tidak boleh dipakai lagi")
+
+        let offline = FakeTransport(error: TransferError.network("offline"))
+        do {
+            _ = try await TransportAudioUploader(transport: offline).upload(
+                fileURL: URL(fileURLWithPath: "/tmp/rapat.m4a"),
+                to: URL(string: "https://api.assemblyai.com/v2/upload")!,
+                apiKey: "aai-PALSU",
+                key: "seg-1.m4a"
+            )
+            XCTFail("Harus gagal")
+        } catch TranscriptionError.network {}
     }
 
     // MARK: UploadResponse
@@ -108,6 +152,28 @@ private final class FakeUploader: AudioUploading {
     func upload(fileURL: URL, to endpoint: URL, apiKey: String, key: String) async throws -> String {
         uploadedKeys.append(key)
         return try result.get()
+    }
+
+    func forget(key: String) { forgottenKeys.append(key) }
+}
+
+nonisolated final class FakeTransport: HTTPTransport, @unchecked Sendable {
+    var response: (Int, Data)?
+    var error: Error?
+    var sentKeys: [String] = []
+    var forgottenKeys: [String] = []
+    var lastRequest: URLRequest?
+    var lastBody: Data?
+
+    init(response: (Int, Data)) { self.response = response }
+    init(error: Error) { self.error = error }
+
+    func send(_ request: URLRequest, bodyFile: URL, key: String) async throws -> (status: Int, data: Data) {
+        sentKeys.append(key)
+        lastRequest = request
+        lastBody = try? Data(contentsOf: bodyFile)
+        if let error { throw error }
+        return response!
     }
 
     func forget(key: String) { forgottenKeys.append(key) }
