@@ -35,8 +35,13 @@ final class BackgroundAudioUploaderTests: XCTestCase {
         XCTAssertThrowsError(try UploadResponse.uploadURL(status: 401, data: Data())) {
             XCTAssertEqual($0 as? TranscriptionError, .invalidAPIKey)
         }
-        XCTAssertThrowsError(try UploadResponse.uploadURL(status: 500, data: Data("overloaded".utf8))) {
+        XCTAssertThrowsError(try UploadResponse.uploadURL(status: 400, data: Data("bad".utf8))) {
             guard case TranscriptionError.vendor = $0 else { return XCTFail("Harus vendor: \($0)") }
+        }
+        for status in [429, 500, 503] {
+            XCTAssertThrowsError(try UploadResponse.uploadURL(status: status, data: Data())) {
+                guard case TranscriptionError.serverBusy = $0 else { return XCTFail("\(status) harus serverBusy: \($0)") }
+            }
         }
         XCTAssertThrowsError(try UploadResponse.uploadURL(status: nil, data: Data())) {
             guard case TranscriptionError.network = $0 else { return XCTFail("Harus network: \($0)") }

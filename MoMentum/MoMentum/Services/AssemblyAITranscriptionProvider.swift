@@ -172,6 +172,10 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
         guard http.statusCode != 401 else {
             throw TranscriptionError.invalidAPIKey
         }
+        if HTTPStatus.isTemporary(http.statusCode) {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw TranscriptionError.serverBusy("\(context) gagal (\(http.statusCode)): \(body.prefix(300))")
+        }
         guard http.statusCode < 400 else {
             let body = String(data: data, encoding: .utf8) ?? ""
             throw TranscriptionError.vendor("\(context) gagal (\(http.statusCode)): \(body.prefix(300))")

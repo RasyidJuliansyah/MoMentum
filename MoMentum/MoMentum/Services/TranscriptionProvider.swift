@@ -49,8 +49,17 @@ enum TranscriptionError: Error, Equatable {
     case missingAPIKey
     case invalidAPIKey
     case network(String)
+    /// Server vendor sibuk atau bermasalah sementara (408, 429, 5xx). Layak dicoba ulang otomatis.
+    case serverBusy(String)
     case vendor(String)
     case unknown(String)
+}
+
+/// Kode HTTP yang berarti "coba lagi sebentar lagi", bukan kesalahan permanen.
+enum HTTPStatus {
+    static func isTemporary(_ status: Int) -> Bool {
+        status == 408 || status == 429 || status >= 500
+    }
 }
 
 /// Kontrak adapter STT. Vendor diganti dengan implementasi baru tanpa mengubah UI/caller.

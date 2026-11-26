@@ -35,6 +35,10 @@ enum UploadResponse {
     static func uploadURL(status: Int?, data: Data) throws -> String {
         guard let status else { throw TranscriptionError.network("Respons upload bukan HTTP") }
         if status == 401 { throw TranscriptionError.invalidAPIKey }
+        if HTTPStatus.isTemporary(status) {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw TranscriptionError.serverBusy("upload gagal (\(status)): \(body.prefix(300))")
+        }
         guard status < 400 else {
             let body = String(data: data, encoding: .utf8) ?? ""
             throw TranscriptionError.vendor("upload gagal (\(status)): \(body.prefix(300))")

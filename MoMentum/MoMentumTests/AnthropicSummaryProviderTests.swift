@@ -112,6 +112,20 @@ final class AnthropicSummaryProviderTests: XCTestCase {
         }
     }
 
+    func testOverloadedIsServerBusy() async {
+        MockURLProtocol.requestHandler = { _ in
+            (529, Data(#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#.utf8))
+        }
+        do {
+            _ = try await makeProvider().summarize(input)
+            XCTFail("Harus melempar")
+        } catch SummaryError.serverBusy(let message) {
+            XCTAssertTrue(message.contains("Overloaded"))
+        } catch {
+            XCTFail("Error salah: \(error)")
+        }
+    }
+
     func testMissingKeyThrowsWithoutRequest() async {
         MockURLProtocol.requestHandler = { _ in
             XCTFail("Tidak boleh ada request tanpa key")

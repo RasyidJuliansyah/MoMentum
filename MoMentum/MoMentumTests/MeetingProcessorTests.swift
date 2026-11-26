@@ -187,7 +187,7 @@ final class MeetingProcessorTests: XCTestCase {
 
         let transcription = FakeTranscriptionProvider(submitResult: .failure(TranscriptionError.network("offline")), pollResult: .success(TranscriptResult(provider: "fake", utterances: [])))
         let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "", topics: [], decisions: [], actionItems: [])))
-        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in })
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in }, retryDelays: [])
 
         processor.process(meeting)
         await waitUntil { meeting.status == .queued }
@@ -253,7 +253,7 @@ final class MeetingProcessorTests: XCTestCase {
             pollResult: .success(TranscriptResult(provider: "fake", utterances: []))
         )
         let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "", topics: [], decisions: [], actionItems: [])))
-        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in })
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in }, retryDelays: [])
 
         processor.process(meeting)
         await waitUntil { meeting.status == .queued }
@@ -266,6 +266,60 @@ final class MeetingProcessorTests: XCTestCase {
         await waitUntil { meeting.status == .done }
         XCTAssertEqual(meeting.status, .done)
         XCTAssertFalse(FileManager.default.fileExists(atPath: mergedURL.path), "File gabungan dihapus setelah job dibuat")
+    }
+
+    // MARK: - Percobaan ulang otomatis (gangguan sesaat)
+
+    /// Sinyal putus sesaat saat polling transkripsi tidak boleh menghentikan proses: dicoba ulang
+    /// otomatis, tanpa upload ulang, sampai selesai.
+    func testTransientPollingErrorIsRetriedAutomatically() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Rapat panjang")
+        var submitCount = 0
+        let transcription = FakeTranscriptionProvider(
+            submitResult: .success("job-1"),
+            pollResult: .failure(TranscriptionError.network("sinyal putus")),
+            onSubmit: { submitCount += 1 }
+        )
+        transcription.onPoll = { attempt in
+            if attempt == 2 { transcription.pollResult = .success(TranscriptResult(provider: "fake", utterances: [])) }
+        }
+        let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "OK", topics: [], decisions: [], actionItems: [])))
+        let processor = MeetingProcessor(
+            modelContext: context, transcriptionProvider: transcription, summaryProvider: summary,
+            notifier: { _, _ in }, retryDelays: [.zero, .zero, .zero]
+        )
+
+        processor.process(meeting)
+        await waitUntil { meeting.status == .done || meeting.status == .queued || meeting.status == .failed }
+
+        XCTAssertEqual(meeting.status, .done)
+        XCTAssertEqual(submitCount, 1, "Tidak upload ulang")
+        XCTAssertEqual(transcription.pollCount, 2)
+    }
+
+    /// Server ringkasan sibuk (429/5xx/529) dicoba ulang otomatis; kalau tetap sibuk, gagal dengan
+    /// pesan yang jelas dan transkrip tetap tersimpan.
+    func testServerBusyRetriedThenFailsWithClearMessage() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Rapat panjang")
+        let transcription = FakeTranscriptionProvider(
+            submitResult: .success("job-1"),
+            pollResult: .success(TranscriptResult(provider: "fake", utterances: []))
+        )
+        let summary = FakeSummaryProvider(result: .failure(SummaryError.serverBusy("Ringkasan gagal (529): Overloaded")))
+        let processor = MeetingProcessor(
+            modelContext: context, transcriptionProvider: transcription, summaryProvider: summary,
+            notifier: { _, _ in }, retryDelays: [.zero, .zero]
+        )
+
+        processor.process(meeting)
+        await waitUntil { meeting.status == .failed }
+
+        XCTAssertEqual(meeting.status, .failed)
+        XCTAssertEqual(summary.callCount, 3, "1 percobaan + 2 ulang")
+        XCTAssertEqual(meeting.processingStep, .transcribing, "Transkrip tersimpan, Coba lagi hanya mengulang ringkasan")
+        XCTAssertTrue(meeting.lastErrorMessage?.contains("sibuk") ?? false, meeting.lastErrorMessage ?? "")
     }
 }
 
@@ -290,8 +344,13 @@ private final class FakeTranscriptionProvider: TranscriptionProvider {
         return try submitResult.get()
     }
 
+    var pollCount = 0
+    var onPoll: ((Int) -> Void)?
+
     func pollUntilComplete(jobId: String) async throws -> TranscriptResult {
-        try pollResult.get()
+        pollCount += 1
+        onPoll?(pollCount)
+        return try pollResult.get()
     }
 
     var deleteCallCount = 0
@@ -307,7 +366,10 @@ private final class FakeSummaryProvider: SummaryProvider {
         self.result = result
     }
 
+    var callCount = 0
+
     func summarize(_ input: SummaryInput) async throws -> SummaryResult {
-        try result.get()
+        callCount += 1
+        return try result.get()
     }
 }

@@ -55,6 +55,8 @@ enum SummaryError: Error, Equatable {
     case missingAPIKey
     case invalidAPIKey
     case network(String)
+    /// Server vendor sibuk sementara (408, 429, 5xx, 529 "overloaded"). Layak dicoba ulang otomatis.
+    case serverBusy(String)
     case vendor(String)
     /// JSON dari model tidak sesuai skema yang diminta (lihat L5.2/L5.3).
     case invalidResponse(String)

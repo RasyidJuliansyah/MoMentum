@@ -17,6 +17,9 @@ final class MeetingProcessor {
     private let transcriptionProvider: TranscriptionProvider
     private let summaryProvider: SummaryProvider
     private let notifier: (String, String) async -> Void
+    /// Jeda sebelum mencoba ulang langkah yang gagal karena gangguan sesaat (sinyal putus, server sibuk).
+    /// Jumlah elemen = jumlah percobaan ulang. Di tes diisi `.zero` supaya cepat.
+    private let retryDelays: [Duration]
 
     private var activeMeetingID: PersistentIdentifier?
     private var pendingQueue: [Meeting] = []
@@ -25,8 +28,10 @@ final class MeetingProcessor {
         modelContext: ModelContext,
         transcriptionProvider: TranscriptionProvider,
         summaryProvider: SummaryProvider,
-        notifier: @escaping (String, String) async -> Void = MeetingNotifier.notifyMoMReady
+        notifier: @escaping (String, String) async -> Void = MeetingNotifier.notifyMoMReady,
+        retryDelays: [Duration] = [.seconds(3), .seconds(10), .seconds(30)]
     ) {
+        self.retryDelays = retryDelays
         self.modelContext = modelContext
         self.transcriptionProvider = transcriptionProvider
         self.summaryProvider = summaryProvider
@@ -50,7 +55,7 @@ final class MeetingProcessor {
             Task {
                 await BackgroundTaskCoordinator.withBackgroundTask {
                     do {
-                        try await self.summarizeStep(meeting)
+                        try await self.withRetry { try await self.summarizeStep(meeting) }
                     } catch {
                         self.handleFailure(meeting, error: error)
                     }
@@ -133,14 +138,14 @@ final class MeetingProcessor {
                 progressByMeetingID[meeting.persistentModelID] = progress(for: .saved)
             }
             if meeting.processingStep == .saved {
-                try await uploadStep(meeting)
+                try await withRetry { try await uploadStep(meeting) }
             }
             if meeting.processingStep == .uploaded {
-                try await transcribeStep(meeting)
+                try await withRetry { try await transcribeStep(meeting) }
             }
             // `.summarizing` tapi belum `.done`: generate ulang yang gagal lalu dicoba lagi.
             if meeting.processingStep == .transcribing || meeting.processingStep == .summarizing {
-                try await summarizeStep(meeting)
+                try await withRetry { try await summarizeStep(meeting) }
             }
         } catch {
             handleFailure(meeting, error: error)
@@ -159,6 +164,30 @@ final class MeetingProcessor {
     /// Kunci upload per meeting: nama file segmen pertama (unik, ber-UUID, tidak berubah).
     static func uploadKey(for meeting: Meeting) -> String? {
         meeting.segments.min { $0.index < $1.index }?.fileName
+    }
+
+    /// Ulangi langkah yang gagal karena gangguan sesaat. Tiap langkah aman diulang: upload memakai
+    /// hasil yang tersimpan, polling memakai `providerJobId`, ringkasan memakai transkrip lokal.
+    private func withRetry(_ step: () async throws -> Void) async throws {
+        var attempt = 0
+        while true {
+            do {
+                return try await step()
+            } catch where Self.isTransient(error) && attempt < retryDelays.count {
+                try await Task.sleep(for: retryDelays[attempt])
+                attempt += 1
+            }
+        }
+    }
+
+    static func isTransient(_ error: Error) -> Bool {
+        switch error {
+        case TranscriptionError.network, TranscriptionError.serverBusy,
+             SummaryError.network, SummaryError.serverBusy:
+            true
+        default:
+            false
+        }
     }
 
     private func uploadStep(_ meeting: Meeting) async throws {
@@ -267,6 +296,9 @@ final class MeetingProcessor {
              TranscriptionError.invalidAPIKey, SummaryError.invalidAPIKey:
             meeting.lastErrorKind = .invalidAPIKey
             meeting.lastErrorMessage = "API key belum diisi atau tidak valid. Cek API key di Pengaturan."
+        case TranscriptionError.serverBusy(let message), SummaryError.serverBusy(let message):
+            meeting.lastErrorKind = .vendor
+            meeting.lastErrorMessage = "Server penyedia sedang sibuk dan sudah dicoba ulang otomatis. Coba lagi beberapa menit lagi. (\(message))"
         case TranscriptionError.vendor(let message), SummaryError.vendor(let message):
             meeting.lastErrorKind = .vendor
             meeting.lastErrorMessage = message

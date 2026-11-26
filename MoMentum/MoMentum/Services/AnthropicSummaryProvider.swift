@@ -106,6 +106,8 @@ final class AnthropicSummaryProvider: SummaryProvider {
             return
         case 401, 403:
             throw SummaryError.invalidAPIKey
+        case let status where HTTPStatus.isTemporary(status):
+            throw SummaryError.serverBusy("Ringkasan gagal (\(status)): \(errorMessage(from: data))")
         default:
             throw SummaryError.vendor("Ringkasan gagal (\(http.statusCode)): \(errorMessage(from: data))")
         }

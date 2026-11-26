@@ -68,6 +68,10 @@ final class OpenAICompatibleSummaryProvider: SummaryProvider {
         guard http.statusCode != 401 else {
             throw SummaryError.invalidAPIKey
         }
+        if HTTPStatus.isTemporary(http.statusCode) {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw SummaryError.serverBusy("Ringkasan gagal (\(http.statusCode)): \(body.prefix(300))")
+        }
         guard http.statusCode < 400 else {
             let body = String(data: data, encoding: .utf8) ?? ""
             throw SummaryError.vendor("Ringkasan gagal (\(http.statusCode)): \(body.prefix(300))")
