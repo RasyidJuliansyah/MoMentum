@@ -10,6 +10,7 @@ import SwiftData
 
 @main
 struct MoMentumApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     var sharedModelContainer: ModelContainer = {
         #if DEBUG
         // UI test: service juga harus memakai database in-memory, bukan data asli di perangkat.
@@ -41,7 +42,8 @@ struct MoMentumApp: App {
         let context = sharedModelContainer.mainContext
         let processor = MeetingProcessor(
             modelContext: context,
-            transcriptionProvider: AssemblyAITranscriptionProvider(),
+            // Upload lewat background session: tetap jalan saat layar dikunci atau app ditutup.
+            transcriptionProvider: AssemblyAITranscriptionProvider(uploader: BackgroundAudioUploader.shared),
             // Key `sk-ant-` ke Claude, key lain ke endpoint OpenAI-compatible.
             summaryProvider: AutoSummaryProvider()
         )

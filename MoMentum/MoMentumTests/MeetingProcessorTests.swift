@@ -237,6 +237,36 @@ final class MeetingProcessorTests: XCTestCase {
         XCTAssertEqual(meeting.status, .failed)
         XCTAssertTrue(meeting.lastErrorMessage?.contains("Rekaman kosong") ?? false)
     }
+
+    // MARK: - Upload terputus lalu Coba lagi
+
+    /// File gabungan disimpan sampai job transkripsi dibuat, supaya upload background bisa membacanya
+    /// dan "Coba lagi" tidak menggabung ulang; setelah berhasil, file dihapus.
+    func testMergedFileKeptAfterNetworkFailureAndRemovedAfterSuccess() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Rapat panjang")
+        let key = try XCTUnwrap(MeetingProcessor.uploadKey(for: meeting))
+        let mergedURL = MeetingProcessor.pendingUploadsDirectory().appendingPathComponent("\(key)-merged.m4a")
+
+        let transcription = FakeTranscriptionProvider(
+            submitResult: .failure(TranscriptionError.network("koneksi terputus")),
+            pollResult: .success(TranscriptResult(provider: "fake", utterances: []))
+        )
+        let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "", topics: [], decisions: [], actionItems: [])))
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in })
+
+        processor.process(meeting)
+        await waitUntil { meeting.status == .queued }
+        XCTAssertEqual(meeting.status, .queued)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mergedURL.path), "File gabungan disimpan untuk dicoba lagi")
+        XCTAssertEqual(transcription.lastOptions?.uploadKey, key)
+
+        transcription.submitResult = .success("job-1")
+        processor.process(meeting)
+        await waitUntil { meeting.status == .done }
+        XCTAssertEqual(meeting.status, .done)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mergedURL.path), "File gabungan dihapus setelah job dibuat")
+    }
 }
 
 // MARK: - Test doubles
@@ -252,7 +282,10 @@ private final class FakeTranscriptionProvider: TranscriptionProvider {
         self.onSubmit = onSubmit
     }
 
+    var lastOptions: TranscriptionOptions?
+
     func submit(audioFileURL: URL, options: TranscriptionOptions) async throws -> String {
+        lastOptions = options
         onSubmit?()
         return try submitResult.get()
     }

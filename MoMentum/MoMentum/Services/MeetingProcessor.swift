@@ -147,18 +147,39 @@ final class MeetingProcessor {
         }
     }
 
+    /// Folder file gabungan yang menunggu atau sedang diunggah. Bukan folder temp: upload background
+    /// membaca file ini sampai selesai, bahkan saat app sudah ditutup.
+    static func pendingUploadsDirectory() -> URL {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = documents.appendingPathComponent("PendingUploads", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Kunci upload per meeting: nama file segmen pertama (unik, ber-UUID, tidak berubah).
+    static func uploadKey(for meeting: Meeting) -> String? {
+        meeting.segments.min { $0.index < $1.index }?.fileName
+    }
+
     private func uploadStep(_ meeting: Meeting) async throws {
         let sortedSegments = meeting.segments.sorted { $0.index < $1.index }
-        let segmentURLs = sortedSegments.map {
-            AudioRecorder.segmentsDirectory().appendingPathComponent($0.fileName)
+        guard let key = Self.uploadKey(for: meeting) else { throw AudioMergerError.noSegments }
+        // File gabungan disimpan sampai job transkripsi dibuat: kalau upload terputus, "Coba lagi"
+        // dan upload background memakai file yang sama tanpa menggabung ulang.
+        let mergedURL = Self.pendingUploadsDirectory().appendingPathComponent("\(key)-merged.m4a")
+        if !FileManager.default.fileExists(atPath: mergedURL.path) {
+            let segmentURLs = sortedSegments.map {
+                AudioRecorder.segmentsDirectory().appendingPathComponent($0.fileName)
+            }
+            let tempURL = try await AudioMerger.merge(segmentURLs: segmentURLs)
+            try FileManager.default.moveItem(at: tempURL, to: mergedURL)
         }
-        let mergedURL = try await AudioMerger.merge(segmentURLs: segmentURLs)
-        defer { try? FileManager.default.removeItem(at: mergedURL) }
 
         let jobId = try await transcriptionProvider.submit(
             audioFileURL: mergedURL,
-            options: TranscriptionOptions(glossaryTerms: meeting.glossaryTerms)
+            options: TranscriptionOptions(glossaryTerms: meeting.glossaryTerms, uploadKey: key)
         )
+        try? FileManager.default.removeItem(at: mergedURL)
         meeting.providerJobId = jobId
         meeting.processingStep = .uploaded
         progressByMeetingID[meeting.persistentModelID] = progress(for: .uploaded)

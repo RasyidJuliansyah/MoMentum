@@ -9,15 +9,20 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
     private let baseURL: URL
     private let apiKeyProvider: () -> String?
     private let session: URLSession
+    private let uploader: AudioUploading
 
+    /// - Parameter uploader: cara mengirim file audio. App memakai `BackgroundAudioUploader.shared`
+    ///   (tetap jalan saat layar dikunci); default `ForegroundAudioUploader` dengan `session` yang sama.
     init(
         baseURL: URL = URL(string: "https://api.assemblyai.com")!,
         apiKeyProvider: @escaping () -> String? = { KeychainStore.get(.assemblyAIAPIKey) },
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        uploader: AudioUploading? = nil
     ) {
         self.baseURL = baseURL
         self.apiKeyProvider = apiKeyProvider
         self.session = session
+        self.uploader = uploader ?? ForegroundAudioUploader(session: session)
     }
 
     // MARK: - Submit (upload + buat job)
@@ -27,29 +32,19 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
             throw TranscriptionError.missingAPIKey
         }
 
+        let key = options.uploadKey ?? UUID().uuidString
         return try await withNetworkErrorMapping {
-            let uploadURL = try await upload(fileURL: audioFileURL, apiKey: apiKey)
-            return try await createTranscript(audioURL: uploadURL, options: options, apiKey: apiKey)
+            // Upload dari file (bukan `Data` di memori); lewat `uploader` supaya bisa jalan di background.
+            let uploadURL = try await uploader.upload(
+                fileURL: audioFileURL,
+                to: baseURL.appendingPathComponent("/v2/upload"),
+                apiKey: apiKey,
+                key: key
+            )
+            let jobId = try await createTranscript(audioURL: uploadURL, options: options, apiKey: apiKey)
+            uploader.forget(key: key)
+            return jobId
         }
-    }
-
-    /// Upload streaming dari file (bukan `Data` di memori) — file bisa sampai ratusan MB (D2 = A,
-    /// satu file gabungan per meeting).
-    private func upload(fileURL: URL, apiKey: String) async throws -> String {
-        var request = URLRequest(url: baseURL.appendingPathComponent("/v2/upload"))
-        request.httpMethod = "POST"
-        request.setValue(apiKey, forHTTPHeaderField: "authorization")
-
-        let (data, response) = try await session.upload(for: request, fromFile: fileURL)
-        try Self.checkResponse(response, data: data, context: "upload")
-
-        guard
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let uploadURL = json["upload_url"] as? String
-        else {
-            throw TranscriptionError.unknown("Respons upload AssemblyAI tidak terbaca")
-        }
-        return uploadURL
     }
 
     private func createTranscript(audioURL: String, options: TranscriptionOptions, apiKey: String) async throws -> String {

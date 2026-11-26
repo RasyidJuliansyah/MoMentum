@@ -31,11 +31,15 @@ struct TranscriptionOptions: Sendable, Equatable {
     var languageCode: String
     var maxSpeakersExpected: Int?
     var glossaryTerms: [String]
+    /// Kunci stabil per meeting untuk upload: menyambung ke upload yang masih berjalan atau sudah
+    /// selesai saat app tertutup. `nil` = upload baru setiap kali.
+    var uploadKey: String?
 
-    init(languageCode: String = "id", maxSpeakersExpected: Int? = nil, glossaryTerms: [String] = []) {
+    init(languageCode: String = "id", maxSpeakersExpected: Int? = nil, glossaryTerms: [String] = [], uploadKey: String? = nil) {
         self.languageCode = languageCode
         self.maxSpeakersExpected = maxSpeakersExpected
         self.glossaryTerms = glossaryTerms
+        self.uploadKey = uploadKey
     }
 }
 
