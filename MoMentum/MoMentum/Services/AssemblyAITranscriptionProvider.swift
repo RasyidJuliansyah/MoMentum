@@ -11,6 +11,8 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
     private let apiKeyProvider: () -> String?
     private let session: URLSession
     private let uploader: AudioUploading
+    /// Dipakai untuk membuat job. App memakai background session; `nil` = `session` biasa (tes lama).
+    private let transport: HTTPTransport?
 
     /// - Parameter uploader: cara mengirim file audio. App memakai `TransportAudioUploader.background`
     ///   (tetap jalan saat layar dikunci); default `ForegroundAudioUploader` dengan `session` yang sama.
@@ -18,12 +20,14 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
         baseURL: URL = URL(string: "https://api.assemblyai.com")!,
         apiKeyProvider: @escaping () -> String? = { KeychainStore.get(.assemblyAIAPIKey) },
         session: URLSession = .shared,
-        uploader: AudioUploading? = nil
+        uploader: AudioUploading? = nil,
+        transport: HTTPTransport? = nil
     ) {
         self.baseURL = baseURL
         self.apiKeyProvider = apiKeyProvider
         self.session = session
         self.uploader = uploader ?? ForegroundAudioUploader(session: session)
+        self.transport = transport
     }
 
     // MARK: - Submit (upload + buat job)
@@ -74,19 +78,40 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "authorization")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let bodyData = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
 
         Log.transfer.info("createTranscript: kirim")
         let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            Log.transfer.error("createTranscript gagal: kode \((error as NSError).code, privacy: .public), \(error.localizedDescription, privacy: .public)")
-            throw error
+        if let transport {
+            // Lewat background session: tetap jalan walau app masuk background. Kunci stabil per
+            // meeting, jadi permintaan yang terputus disambung, bukan membuat job (dan biaya) ganda.
+            let key = "transcript-" + (options.uploadKey ?? UUID().uuidString)
+            let bodyFile = TransferDirectories.directory("Bodies").appendingPathComponent(key + ".json")
+            try bodyData.write(to: bodyFile, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: bodyFile) }
+            let status: Int
+            do {
+                (status, data) = try await transport.send(request, bodyFile: bodyFile, key: key)
+            } catch TransferError.network(let message) {
+                Log.transfer.error("createTranscript gagal (jaringan): \(message, privacy: .public)")
+                throw TranscriptionError.network(message)
+            }
+            // Respons sudah sampai: jangan dipakai lagi, supaya "Coba lagi" membuat permintaan baru.
+            transport.forget(key: key)
+            Log.transfer.info("createTranscript: status \(status, privacy: .public)")
+            try Self.checkStatus(status, data: data, context: "buat transkrip")
+        } else {
+            request.httpBody = bodyData
+            let response: URLResponse
+            do {
+                (data, response) = try await session.data(for: request)
+            } catch {
+                Log.transfer.error("createTranscript gagal: kode \((error as NSError).code, privacy: .public), \(error.localizedDescription, privacy: .public)")
+                throw error
+            }
+            Log.transfer.info("createTranscript: status \((response as? HTTPURLResponse)?.statusCode ?? -1, privacy: .public)")
+            try Self.checkResponse(response, data: data, context: "buat transkrip")
         }
-        Log.transfer.info("createTranscript: status \((response as? HTTPURLResponse)?.statusCode ?? -1, privacy: .public)")
-        try Self.checkResponse(response, data: data, context: "buat transkrip")
 
         guard
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -183,16 +208,20 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
         guard let http = response as? HTTPURLResponse else {
             throw TranscriptionError.network("Respons \(context) bukan HTTP")
         }
-        guard http.statusCode != 401 else {
+        try checkStatus(http.statusCode, data: data, context: context)
+    }
+
+    private static func checkStatus(_ status: Int, data: Data, context: String) throws {
+        guard status != 401 else {
             throw TranscriptionError.invalidAPIKey
         }
-        if HTTPStatus.isTemporary(http.statusCode) {
+        if HTTPStatus.isTemporary(status) {
             let body = String(data: data, encoding: .utf8) ?? ""
-            throw TranscriptionError.serverBusy("\(context) gagal (\(http.statusCode)): \(body.prefix(300))")
+            throw TranscriptionError.serverBusy("\(context) gagal (\(status)): \(body.prefix(300))")
         }
-        guard http.statusCode < 400 else {
+        guard status < 400 else {
             let body = String(data: data, encoding: .utf8) ?? ""
-            throw TranscriptionError.vendor("\(context) gagal (\(http.statusCode)): \(body.prefix(300))")
+            throw TranscriptionError.vendor("\(context) gagal (\(status)): \(body.prefix(300))")
         }
     }
 }

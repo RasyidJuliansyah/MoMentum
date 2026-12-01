@@ -45,7 +45,11 @@ struct MoMentumApp: App {
         let processor = MeetingProcessor(
             modelContext: context,
             // Upload lewat background session: tetap jalan saat layar dikunci atau app ditutup.
-            transcriptionProvider: AssemblyAITranscriptionProvider(uploader: TransportAudioUploader.background),
+            transcriptionProvider: AssemblyAITranscriptionProvider(
+                uploader: TransportAudioUploader.background,
+                // Buat job juga lewat background session, bukan session foreground.
+                transport: BackgroundTransfer.shared
+            ),
             // Key `sk-ant-` ke Claude (lewat background session juga), key lain ke endpoint OpenAI-compatible.
             summaryProvider: AutoSummaryProvider()
         )

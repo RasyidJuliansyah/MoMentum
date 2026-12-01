@@ -126,6 +126,66 @@ final class BackgroundAudioUploaderTests: XCTestCase {
         XCTAssertEqual(uploader.forgottenKeys, ["seg-1.m4a"])
     }
 
+    // MARK: Buat job lewat transport (tetap jalan saat app di background)
+
+    private func makeProvider(uploader: FakeUploader, transport: FakeTransport) -> AssemblyAITranscriptionProvider {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        return AssemblyAITranscriptionProvider(
+            apiKeyProvider: { "aai-PALSU" },
+            session: URLSession(configuration: config),
+            uploader: uploader,
+            transport: transport
+        )
+    }
+
+    func testCreateTranscriptGoesThroughTransportNotForegroundSession() async throws {
+        let uploader = FakeUploader(result: .success("https://cdn.assemblyai.com/upload/rapat"))
+        let transport = FakeTransport(response: (200, Data(#"{"id":"job-7","status":"queued"}"#.utf8)))
+        // Session foreground tidak boleh dipakai sama sekali.
+        MockURLProtocol.requestHandler = { _ in
+            XCTFail("createTranscript harus lewat transport, bukan session foreground")
+            return (500, Data())
+        }
+
+        let jobId = try await makeProvider(uploader: uploader, transport: transport).submit(
+            audioFileURL: URL(fileURLWithPath: "/tmp/rapat.m4a"),
+            options: TranscriptionOptions(uploadKey: "seg-1.m4a")
+        )
+
+        XCTAssertEqual(jobId, "job-7")
+        XCTAssertEqual(transport.sentKeys, ["transcript-seg-1.m4a"], "Kunci stabil per meeting: dilanjutkan, bukan dibuat dua kali")
+        XCTAssertEqual(transport.lastRequest?.url?.path, "/v2/transcript")
+        XCTAssertEqual(transport.lastRequest?.value(forHTTPHeaderField: "authorization"), "aai-PALSU")
+        let body = try XCTUnwrap(transport.lastBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual(body["audio_url"] as? String, "https://cdn.assemblyai.com/upload/rapat")
+        XCTAssertEqual(transport.forgottenKeys, ["transcript-seg-1.m4a"], "Respons dipakai sekali lalu dilupakan")
+        XCTAssertEqual(uploader.forgottenKeys, ["seg-1.m4a"])
+    }
+
+    func testCreateTranscriptViaTransportMapsErrors() async {
+        let uploader = FakeUploader(result: .success("https://cdn.assemblyai.com/upload/rapat"))
+
+        let busy = FakeTransport(response: (503, Data("sibuk".utf8)))
+        do {
+            _ = try await makeProvider(uploader: uploader, transport: busy).submit(
+                audioFileURL: URL(fileURLWithPath: "/tmp/rapat.m4a"), options: TranscriptionOptions(uploadKey: "seg-1.m4a"))
+            XCTFail("Harus gagal")
+        } catch {
+            guard case TranscriptionError.serverBusy = error else { return XCTFail("Harus serverBusy: \(error)") }
+        }
+        XCTAssertEqual(busy.forgottenKeys, ["transcript-seg-1.m4a"], "Respons error tidak boleh dipakai lagi saat coba ulang")
+
+        let offline = FakeTransport(error: TransferError.network("offline"))
+        do {
+            _ = try await makeProvider(uploader: uploader, transport: offline).submit(
+                audioFileURL: URL(fileURLWithPath: "/tmp/rapat.m4a"), options: TranscriptionOptions(uploadKey: "seg-1.m4a"))
+            XCTFail("Harus gagal")
+        } catch {
+            guard case TranscriptionError.network = error else { return XCTFail("Harus network: \(error)") }
+        }
+    }
+
     func testUploadResultKeptWhenCreatingJobFails() async {
         let uploader = FakeUploader(result: .success("https://cdn.assemblyai.com/upload/rapat"))
         MockURLProtocol.requestHandler = { _ in (500, Data("server error".utf8)) }
