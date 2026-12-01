@@ -18,10 +18,11 @@ struct MeetingCardContent: Equatable {
     var note: Note?
     var progress: ProgressInfo?
     var showsRetry = false
-    /// Tombol Hapus di kartu: rekaman yang belum diproses dan yang gagal.
-    var showsDelete: Bool { status == .recorded || status == .failed }
-    /// Hapus lewat tekan lama: semua kecuali yang sedang diproses (proses bisa rusak di tengah jalan).
-    var canDelete: Bool { status != .processing }
+    /// Tombol Hapus di kartu: semua yang belum selesai. Yang sedang diproses atau antre ikut, supaya
+    /// meeting yang macet punya jalan keluar yang terlihat; menghapusnya membatalkan prosesnya.
+    var showsDelete: Bool { status != .done }
+    /// Hapus lewat tekan lama: semua status.
+    var canDelete: Bool { true }
 
     init(meeting: Meeting, liveProgress: Double? = nil) {
         title = meeting.title

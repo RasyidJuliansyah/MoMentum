@@ -66,7 +66,10 @@ final class HistoryPresentationTests: XCTestCase {
         XCTAssertTrue(MeetingCardContent(meeting: meeting("F", day: 24, status: .failed)).showsDelete)
         XCTAssertFalse(MeetingCardContent(meeting: meeting("D", day: 24, status: .done)).showsDelete)
         XCTAssertTrue(MeetingCardContent(meeting: meeting("D", day: 24, status: .done)).canDelete, "Selesai: hapus lewat tekan lama")
-        XCTAssertFalse(MeetingCardContent(meeting: meeting("P", day: 24, status: .processing)).canDelete, "Sedang diproses tidak boleh dihapus")
+        let processing = MeetingCardContent(meeting: meeting("P", day: 24, status: .processing))
+        XCTAssertTrue(processing.canDelete, "Sedang diproses boleh dihapus (membatalkan proses)")
+        XCTAssertTrue(processing.showsDelete, "Meeting yang macet harus punya jalan keluar yang terlihat")
+        XCTAssertTrue(MeetingCardContent(meeting: meeting("Q", day: 24, status: .queued)).showsDelete)
     }
 
     func testCardShowsStepProgressAndErrorMessage() {

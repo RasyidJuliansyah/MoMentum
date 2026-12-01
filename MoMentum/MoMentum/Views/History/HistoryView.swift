@@ -10,7 +10,6 @@ struct HistoryView: View {
     @State private var filter: HistoryFilter = .all
     @State private var query = ""
     @State private var pendingDelete: Meeting?
-    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         NavigationStack {
@@ -40,12 +39,17 @@ struct HistoryView: View {
                 presenting: pendingDelete
             ) { meeting in
                 Button("Hapus", role: .destructive) {
-                    MeetingDeleter.delete(meeting, in: modelContext)
+                    // Membatalkan proses dan upload yang masih berjalan sebelum menghapus.
+                    Task { await processor.cancelAndDelete(meeting) }
                     pendingDelete = nil
                 }
                 Button("Batal", role: .cancel) { pendingDelete = nil }
             } message: { meeting in
-                Text("\"\(meeting.title)\" dan rekamannya di iPhone akan dihapus permanen.")
+                if meeting.status == .processing || meeting.status == .queued {
+                    Text("\"\(meeting.title)\" sedang diproses. Prosesnya dibatalkan, lalu meeting dan rekamannya di iPhone dihapus permanen.")
+                } else {
+                    Text("\"\(meeting.title)\" dan rekamannya di iPhone akan dihapus permanen.")
+                }
             }
         }
     }
