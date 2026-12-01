@@ -9,6 +9,12 @@ enum MeetingStatus: String, Codable {
     case failed         // gagal
 }
 
+/// Asal audio meeting. Bawaan `recorded` supaya database lama bisa dimigrasi tanpa crash.
+enum MeetingSource: String, Codable {
+    case recorded       // direkam di app
+    case imported       // diimpor dari file
+}
+
 /// 4 langkah proses (layar 05/13). D2 = A (satu file utuh), jadi tidak ada langkah
 /// "unifyingSpeakers" terpisah — diarization sekali jalan di langkah transcribing.
 enum ProcessingStep: String, Codable {
@@ -32,6 +38,8 @@ final class Meeting {
     var createdAt: Date
     var durationSeconds: Double
     var status: MeetingStatus
+    /// Field yang ditambahkan setelah rilis pertama WAJIB punya nilai bawaan di deklarasi (lihat `Segment.index`).
+    var source: MeetingSource = MeetingSource.recorded
 
     // Konteks meeting (layar 03), dipakai sebagai keyword hint STT dan konteks LLM.
     var agenda: String?
