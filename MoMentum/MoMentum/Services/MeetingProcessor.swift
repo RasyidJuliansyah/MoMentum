@@ -24,6 +24,11 @@ final class MeetingProcessor {
 
     private var activeMeetingID: PersistentIdentifier?
     private var pendingQueue: [Meeting] = []
+    /// Task proses yang sedang jalan, supaya bisa dibatalkan saat meeting dihapus.
+    private var activeTask: Task<Void, Never>?
+    /// Meeting yang sedang dibatalkan untuk dihapus. Langkah yang masih berjalan tidak boleh
+    /// menandainya gagal atau melanjutkan ke langkah berikutnya.
+    private var cancelledMeetingIDs: Set<PersistentIdentifier> = []
 
     init(
         modelContext: ModelContext,
@@ -53,7 +58,7 @@ final class MeetingProcessor {
         meeting.status = .processing
         if activeMeetingID == nil {
             activeMeetingID = id
-            Task {
+            activeTask = Task {
                 await BackgroundTaskCoordinator.withBackgroundTask {
                     do {
                         try await self.withRetry { try await self.summarizeStep(meeting) }
@@ -62,6 +67,7 @@ final class MeetingProcessor {
                     }
                 }
                 self.activeMeetingID = nil
+                self.activeTask = nil
                 self.progressByMeetingID[id] = nil
                 self.advanceQueue()
             }
@@ -129,14 +135,41 @@ final class MeetingProcessor {
         meeting.status = .processing
         progressByMeetingID[id] = progress(for: meeting.processingStep)
 
-        Task {
+        activeTask = Task {
             await BackgroundTaskCoordinator.withBackgroundTask {
                 await self.runSteps(meeting)
             }
             self.activeMeetingID = nil
+            self.activeTask = nil
             self.progressByMeetingID[id] = nil
             self.advanceQueue()
         }
+    }
+
+    /// Hapus meeting dari Riwayat, termasuk yang sedang diproses: proses dibatalkan, upload background
+    /// dihentikan, file gabungan sementara dibuang, lalu meeting dan audionya dihapus. Kalau langkah
+    /// yang berjalan tidak bisa diputus seketika (mis. menunggu balasan ringkasan), fungsi ini menunggu
+    /// langkah itu berhenti dulu supaya tidak menulis ke meeting yang sudah terhapus.
+    func cancelAndDelete(_ meeting: Meeting) async {
+        let id = meeting.persistentModelID
+        let key = Self.uploadKey(for: meeting)
+        pendingQueue.removeAll { $0.persistentModelID == id }
+        if activeMeetingID == id {
+            cancelledMeetingIDs.insert(id)
+            let task = activeTask
+            task?.cancel()
+            if let key { transcriptionProvider.cancelUpload(key: key) }
+            await task?.value
+            cancelledMeetingIDs.remove(id)
+        } else if let key {
+            transcriptionProvider.cancelUpload(key: key)
+        }
+        if let key {
+            let merged = Self.pendingUploadsDirectory().appendingPathComponent("\(key)-merged.m4a")
+            try? FileManager.default.removeItem(at: merged)
+        }
+        progressByMeetingID[id] = nil
+        MeetingDeleter.delete(meeting, in: modelContext)
     }
 
     private func advanceQueue() {
@@ -165,12 +198,15 @@ final class MeetingProcessor {
                 meeting.processingStep = .saved
                 progressByMeetingID[meeting.persistentModelID] = progress(for: .saved)
             }
+            let id = meeting.persistentModelID
             if meeting.processingStep == .saved {
                 try await withRetry { try await uploadStep(meeting) }
             }
+            if cancelledMeetingIDs.contains(id) { return }
             if meeting.processingStep == .uploaded {
                 try await withRetry { try await transcribeStep(meeting) }
             }
+            if cancelledMeetingIDs.contains(id) { return }
             // `.summarizing` tapi belum `.done`: generate ulang yang gagal lalu dicoba lagi.
             if meeting.processingStep == .transcribing || meeting.processingStep == .summarizing {
                 try await withRetry { try await summarizeStep(meeting) }
@@ -316,6 +352,8 @@ final class MeetingProcessor {
     /// Memetakan error provider ke `Meeting.lastErrorKind`/`lastErrorMessage` (layar 13).
     /// Error jaringan -> `.queued` (requirement S: lanjut otomatis saat koneksi pulih), bukan `.failed`.
     private func handleFailure(_ meeting: Meeting, error: Error) {
+        // Dibatalkan karena meeting dihapus: bukan kegagalan, dan modelnya sebentar lagi hilang.
+        if cancelledMeetingIDs.contains(meeting.persistentModelID) { return }
         let step = meeting.processingStep.map { String(describing: $0) } ?? "nil"
         Log.processing.error("langkah gagal di \(step, privacy: .public): \(String(describing: error), privacy: .public)")
         switch error {

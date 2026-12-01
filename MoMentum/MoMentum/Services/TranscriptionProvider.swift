@@ -72,4 +72,11 @@ protocol TranscriptionProvider {
     /// D6: hapus transkrip di server vendor setelah hasil tersimpan lokal. Gagal hapus (jaringan,
     /// sudah terhapus, dll.) sengaja tidak melempar — bukan kegagalan proses meeting (L7).
     func deleteTranscript(jobId: String) async
+    /// Batalkan upload yang sedang berjalan untuk `key` (meeting dihapus saat diproses).
+    /// Default: tidak melakukan apa-apa, untuk provider yang tidak punya upload tertunda.
+    func cancelUpload(key: String)
+}
+
+extension TranscriptionProvider {
+    func cancelUpload(key: String) {}
 }

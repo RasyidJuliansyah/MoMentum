@@ -48,6 +48,10 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
         }
     }
 
+    func cancelUpload(key: String) {
+        uploader.cancel(key: key)
+    }
+
     private func createTranscript(audioURL: String, options: TranscriptionOptions, apiKey: String) async throws -> String {
         var body: [String: Any] = [
             "audio_url": audioURL,

@@ -9,6 +9,12 @@ protocol AudioUploading {
     func upload(fileURL: URL, to endpoint: URL, apiKey: String, key: String) async throws -> String
     /// Lupakan hasil upload yang tersimpan setelah job transkripsi berhasil dibuat.
     func forget(key: String)
+    /// Batalkan upload yang masih berjalan untuk `key` dan buang hasilnya. Default: tidak ada.
+    func cancel(key: String)
+}
+
+extension AudioUploading {
+    func cancel(key: String) {}
 }
 
 /// Upload biasa lewat `URLSession` (hanya jalan selama app terbuka). Dipakai di tes dan sebagai default.
@@ -78,6 +84,10 @@ struct TransportAudioUploader: AudioUploading {
 
     func forget(key: String) {
         transport.forget(key: key)
+    }
+
+    func cancel(key: String) {
+        transport.cancel(key: key)
     }
 }
 

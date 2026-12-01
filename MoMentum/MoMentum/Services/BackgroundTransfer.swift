@@ -12,6 +12,12 @@ protocol HTTPTransport {
     func send(_ request: URLRequest, bodyFile: URL, key: String) async throws -> (status: Int, data: Data)
     /// Lupakan respons tersimpan setelah dipakai.
     func forget(key: String)
+    /// Batalkan permintaan yang berjalan untuk `key`; yang menunggu menerima `TransferError.network`.
+    func cancel(key: String)
+}
+
+extension HTTPTransport {
+    func cancel(key: String) {}
 }
 
 enum TransferError: Error, Equatable {
@@ -149,6 +155,16 @@ nonisolated final class BackgroundTransfer: NSObject, HTTPTransport, URLSessionD
 
     func forget(key: String) {
         store.remove(key)
+    }
+
+    func cancel(key: String) {
+        Log.transfer.info("cancel: permintaan dibatalkan (meeting dihapus)")
+        store.remove(key)
+        session.getAllTasks { tasks in
+            for task in tasks where task.taskDescription == key { task.cancel() }
+        }
+        // Yang sedang menunggu jangan digantung sampai task benar-benar berhenti.
+        resumeWaiters(for: key, with: .failure(TransferError.network("Dibatalkan")))
     }
 
     /// Dipanggil `AppDelegate` saat iOS membangunkan app untuk permintaan yang selesai di background.

@@ -341,9 +341,94 @@ final class MeetingProcessorTests: XCTestCase {
 
         XCTAssertEqual(meeting.status, .done)
     }
+    // MARK: - Hapus meeting yang sedang diproses
+
+    /// Meeting macet di polling (server tidak pernah selesai): hapus harus membatalkan proses, bukan
+    /// menunggu, dan tidak boleh menyentuh model yang sudah terhapus.
+    func testCancelAndDeleteWhilePollingStopsProcessAndRemovesMeeting() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Macet")
+        let transcription = HangingTranscriptionProvider(hangIn: .poll)
+        let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "", topics: [], decisions: [], actionItems: [])))
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in }, retryDelays: [.zero])
+
+        processor.process(meeting)
+        await waitUntil { transcription.pollStarted }
+        XCTAssertTrue(transcription.pollStarted)
+
+        await processor.cancelAndDelete(meeting)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Meeting>()), 0)
+        await processor.waitUntilIdle()
+    }
+
+    /// Meeting macet di upload: kunci upload dikirim ke provider supaya task background ikut dibatalkan.
+    func testCancelAndDeleteDuringUploadCancelsUploadByKey() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Upload macet")
+        let expectedKey = MeetingProcessor.uploadKey(for: meeting)
+        let transcription = HangingTranscriptionProvider(hangIn: .submit)
+        let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "", topics: [], decisions: [], actionItems: [])))
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in }, retryDelays: [.zero])
+
+        processor.process(meeting)
+        await waitUntil { transcription.submitStarted }
+        XCTAssertTrue(transcription.submitStarted)
+
+        await processor.cancelAndDelete(meeting)
+
+        XCTAssertEqual(transcription.cancelledKeys, [expectedKey].compactMap { $0 })
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Meeting>()), 0)
+    }
+
+    /// Meeting yang belum jalan (antre) atau sudah gagal tetap bisa dihapus lewat jalur yang sama.
+    func testCancelAndDeleteIdleMeetingJustDeletesIt() async throws {
+        let context = try makeInMemoryContext()
+        let meeting = try makeMeetingWithSegment(in: context, title: "Tidak jalan")
+        let transcription = HangingTranscriptionProvider(hangIn: .poll)
+        let summary = FakeSummaryProvider(result: .success(SummaryResult(summaryText: "", topics: [], decisions: [], actionItems: [])))
+        let processor = MeetingProcessor(modelContext: context, transcriptionProvider: transcription, summaryProvider: summary, notifier: { _, _ in })
+
+        await processor.cancelAndDelete(meeting)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Meeting>()), 0)
+    }
+
 }
 
 // MARK: - Test doubles
+
+/// Provider yang sengaja macet di satu langkah sampai dibatalkan, meniru jaringan/server yang tidak membalas.
+private final class HangingTranscriptionProvider: TranscriptionProvider {
+    enum Step { case submit, poll }
+    let hangIn: Step
+    private(set) var submitStarted = false
+    private(set) var pollStarted = false
+    private(set) var cancelledKeys: [String] = []
+    private var submitContinuation: CheckedContinuation<String, Error>?
+
+    init(hangIn: Step) { self.hangIn = hangIn }
+
+    func submit(audioFileURL: URL, options: TranscriptionOptions) async throws -> String {
+        submitStarted = true
+        guard hangIn == .submit else { return "job-hang" }
+        return try await withCheckedThrowingContinuation { submitContinuation = $0 }
+    }
+
+    func pollUntilComplete(jobId: String) async throws -> TranscriptResult {
+        pollStarted = true
+        try await Task.sleep(for: .seconds(60))
+        throw TranscriptionError.unknown("tidak seharusnya selesai")
+    }
+
+    func deleteTranscript(jobId: String) async {}
+
+    func cancelUpload(key: String) {
+        cancelledKeys.append(key)
+        submitContinuation?.resume(throwing: TranscriptionError.network("dibatalkan"))
+        submitContinuation = nil
+    }
+}
 
 private final class FakeTranscriptionProvider: TranscriptionProvider {
     var submitResult: Result<String, Error>
