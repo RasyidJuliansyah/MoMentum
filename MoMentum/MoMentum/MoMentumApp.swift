@@ -41,6 +41,7 @@ struct MoMentumApp: App {
     private let audioRecorder: AudioRecorder
 
     init() {
+        Log.lifecycle.info("app diluncurkan")
         let context = sharedModelContainer.mainContext
         let processor = MeetingProcessor(
             modelContext: context,
@@ -84,7 +85,7 @@ struct MoMentumApp: App {
         .modelContainer(sharedModelContainer)
         .onChange(of: scenePhase) { _, phase in
             // Pasangan dengan log merge/upload: menunjukkan apakah gagal terjadi setelah app ke background.
-            Log.lifecycle.info("scenePhase: \(String(describing: phase), privacy: .public)")
+            Log.lifecycle.info("scenePhase: \(String(describing: phase))")
         }
     }
 }

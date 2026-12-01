@@ -147,7 +147,7 @@ nonisolated final class BackgroundTransfer: NSObject, HTTPTransport, URLSessionD
                 }
                 let task = session.uploadTask(with: request, fromFile: bodyFile)
                 task.taskDescription = key
-                Log.transfer.info("task.resume: task \(task.taskIdentifier, privacy: .public), path \(request.url?.path ?? "-", privacy: .public)")
+                Log.transfer.info("task.resume: task \(task.taskIdentifier), path \(request.url?.path ?? "-")")
                 task.resume()
             }
         }
@@ -185,10 +185,10 @@ nonisolated final class BackgroundTransfer: NSObject, HTTPTransport, URLSessionD
         guard let key = task.taskDescription else { return }
         if let error {
             let code = (error as NSError).code
-            Log.transfer.error("didCompleteWithError: task \(task.taskIdentifier, privacy: .public), kode \(code, privacy: .public), \(error.localizedDescription, privacy: .public)")
+            Log.transfer.error("didCompleteWithError: task \(task.taskIdentifier), kode \(code), \(error.localizedDescription)")
         } else {
             let status = (task.response as? HTTPURLResponse)?.statusCode ?? -1
-            Log.transfer.info("didComplete: task \(task.taskIdentifier, privacy: .public), status \(status, privacy: .public), \(data.count, privacy: .public) byte balasan")
+            Log.transfer.info("didComplete: task \(task.taskIdentifier), status \(status), \(data.count) byte balasan")
         }
         let result: Result<(status: Int, data: Data), Error>
         if let error {

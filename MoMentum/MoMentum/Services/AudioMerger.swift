@@ -16,7 +16,7 @@ enum AudioMerger {
     static func merge(segmentURLs: [URL]) async throws -> URL {
         guard !segmentURLs.isEmpty else { throw AudioMergerError.noSegments }
         let started = Date()
-        Log.merge.info("merge mulai: \(segmentURLs.count, privacy: .public) segmen")
+        Log.merge.info("merge mulai: \(segmentURLs.count) segmen")
 
         // Satu segmen (rekaman pendek atau file impor): tidak ada yang digabung, jadi tidak perlu
         // enkode ulang. Cukup salin, dan selesai seketika, juga kalau app baru saja masuk background.
@@ -51,17 +51,17 @@ enum AudioMerger {
                 try await Self.export(composition, preset: AVAssetExportPresetPassthrough, to: outputURL)
                 Log.merge.info("merge: passthrough berhasil")
             } catch {
-                Log.merge.info("merge: passthrough gagal (\(error.localizedDescription, privacy: .public)), enkode ulang")
+                Log.merge.info("merge: passthrough gagal (\(error.localizedDescription)), enkode ulang")
                 try? FileManager.default.removeItem(at: outputURL)
                 try await Self.export(composition, preset: AVAssetExportPresetAppleM4A, to: outputURL)
             }
         } catch {
             let elapsed = Date().timeIntervalSince(started)
-            Log.merge.error("merge gagal setelah \(elapsed, format: .fixed(precision: 1), privacy: .public) dtk: \(error.localizedDescription, privacy: .public)")
+            Log.merge.error("merge gagal setelah \(String(format: "%.1f", elapsed)) dtk: \(error.localizedDescription)")
             throw error
         }
         let elapsed = Date().timeIntervalSince(started)
-        Log.merge.info("merge selesai dalam \(elapsed, format: .fixed(precision: 1), privacy: .public) dtk")
+        Log.merge.info("merge selesai dalam \(String(format: "%.1f", elapsed)) dtk")
         return outputURL
     }
 

@@ -107,6 +107,7 @@ final class MeetingProcessor {
     /// `.queued`/`.processing` tertinggal, atau koneksi pulih (`NetworkMonitor`).
     func process(_ meeting: Meeting) {
         guard meeting.status != .done else { return }
+        Log.processing.info("process: status \(meeting.status.rawValue), langkah \(meeting.processingStep.map { String(describing: $0) } ?? "nil")")
         enqueue(meeting)
     }
 
@@ -192,7 +193,7 @@ final class MeetingProcessor {
     /// inilah yang membuat "coba lagi" idempoten (tidak upload ulang kalau sudah `.uploaded`, dst).
     private func runSteps(_ meeting: Meeting) async {
         let startStep = meeting.processingStep.map { String(describing: $0) } ?? "nil"
-        Log.processing.info("runSteps mulai dari langkah \(startStep, privacy: .public)")
+        Log.processing.info("runSteps mulai dari langkah \(startStep)")
         do {
             if meeting.processingStep == nil {
                 meeting.processingStep = .saved
@@ -355,7 +356,7 @@ final class MeetingProcessor {
         // Dibatalkan karena meeting dihapus: bukan kegagalan, dan modelnya sebentar lagi hilang.
         if cancelledMeetingIDs.contains(meeting.persistentModelID) { return }
         let step = meeting.processingStep.map { String(describing: $0) } ?? "nil"
-        Log.processing.error("langkah gagal di \(step, privacy: .public): \(String(describing: error), privacy: .public)")
+        Log.processing.error("langkah gagal di \(step): \(String(describing: error))")
         switch error {
         case TranscriptionError.network, SummaryError.network:
             meeting.status = .queued

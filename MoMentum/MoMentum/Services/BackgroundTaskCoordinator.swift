@@ -23,11 +23,14 @@ enum BackgroundTaskCoordinator {
     static func registerBackgroundTask(handler: @escaping @Sendable () async -> Void) {
         for identifier in [processingTaskIdentifier, refreshTaskIdentifier] {
             BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+                Log.lifecycle.info("BGTask mulai: \(identifier)")
                 let work = Task {
                     await handler()
+                    Log.lifecycle.info("BGTask selesai: \(identifier), dibatalkan=\(Task.isCancelled)")
                     task.setTaskCompleted(success: !Task.isCancelled)
                 }
                 task.expirationHandler = {
+                    Log.lifecycle.error("BGTask waktu habis: \(identifier)")
                     work.cancel()
                 }
             }
@@ -39,11 +42,16 @@ enum BackgroundTaskCoordinator {
     static func scheduleProcessingContinuation() {
         let processing = BGProcessingTaskRequest(identifier: processingTaskIdentifier)
         processing.requiresNetworkConnectivity = true
-        try? BGTaskScheduler.shared.submit(processing)
+        do { try BGTaskScheduler.shared.submit(processing) } catch {
+            Log.lifecycle.error("BGTask processing gagal dijadwalkan: \(error.localizedDescription)")
+        }
 
         let refresh = BGAppRefreshTaskRequest(identifier: refreshTaskIdentifier)
         refresh.earliestBeginDate = Date(timeIntervalSinceNow: 10 * 60)
-        try? BGTaskScheduler.shared.submit(refresh)
+        do { try BGTaskScheduler.shared.submit(refresh) } catch {
+            Log.lifecycle.error("BGTask refresh gagal dijadwalkan: \(error.localizedDescription)")
+        }
+        Log.lifecycle.info("BGTask dijadwalkan (processing + refresh)")
     }
 
     #if canImport(UIKit)
@@ -56,8 +64,12 @@ enum BackgroundTaskCoordinator {
         let application = UIApplication.shared
         var taskID: UIBackgroundTaskIdentifier = .invalid
         taskID = application.beginBackgroundTask(withName: "MeetingProcessing") {
+            // iOS akan membekukan app: pekerjaan yang belum selesai berhenti di titik ini.
+            Log.lifecycle.error("beginBackgroundTask waktu habis: app akan dibekukan")
             application.endBackgroundTask(taskID)
         }
+        let remaining = application.backgroundTimeRemaining
+        Log.lifecycle.info("beginBackgroundTask: sisa waktu \(remaining > 1_000_000 ? "tak terbatas (foreground)" : String(format: "%.0f dtk", remaining))")
         defer {
             if taskID != .invalid {
                 application.endBackgroundTask(taskID)

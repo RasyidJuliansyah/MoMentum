@@ -93,12 +93,12 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
             do {
                 (status, data) = try await transport.send(request, bodyFile: bodyFile, key: key)
             } catch TransferError.network(let message) {
-                Log.transfer.error("createTranscript gagal (jaringan): \(message, privacy: .public)")
+                Log.transfer.error("createTranscript gagal (jaringan): \(message)")
                 throw TranscriptionError.network(message)
             }
             // Respons sudah sampai: jangan dipakai lagi, supaya "Coba lagi" membuat permintaan baru.
             transport.forget(key: key)
-            Log.transfer.info("createTranscript: status \(status, privacy: .public)")
+            Log.transfer.info("createTranscript: status \(status)")
             try Self.checkStatus(status, data: data, context: "buat transkrip")
         } else {
             request.httpBody = bodyData
@@ -106,10 +106,10 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
             do {
                 (data, response) = try await session.data(for: request)
             } catch {
-                Log.transfer.error("createTranscript gagal: kode \((error as NSError).code, privacy: .public), \(error.localizedDescription, privacy: .public)")
+                Log.transfer.error("createTranscript gagal: kode \((error as NSError).code), \(error.localizedDescription)")
                 throw error
             }
-            Log.transfer.info("createTranscript: status \((response as? HTTPURLResponse)?.statusCode ?? -1, privacy: .public)")
+            Log.transfer.info("createTranscript: status \((response as? HTTPURLResponse)?.statusCode ?? -1)")
             try Self.checkResponse(response, data: data, context: "buat transkrip")
         }
 
