@@ -1,3 +1,4 @@
+import os
 import Foundation
 
 /// Implementasi `TranscriptionProvider` untuk AssemblyAI. Tanpa SDK, pakai `URLSession`.
@@ -71,7 +72,16 @@ final class AssemblyAITranscriptionProvider: TranscriptionProvider {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: request)
+        Log.transfer.info("createTranscript: kirim")
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            Log.transfer.error("createTranscript gagal: kode \((error as NSError).code, privacy: .public), \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
+        Log.transfer.info("createTranscript: status \((response as? HTTPURLResponse)?.statusCode ?? -1, privacy: .public)")
         try Self.checkResponse(response, data: data, context: "buat transkrip")
 
         guard

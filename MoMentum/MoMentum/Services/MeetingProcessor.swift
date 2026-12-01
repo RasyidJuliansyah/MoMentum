@@ -1,3 +1,4 @@
+import os
 import Foundation
 import SwiftData
 
@@ -157,6 +158,8 @@ final class MeetingProcessor {
     /// Menjalankan langkah yang BELUM selesai, dimulai dari `meeting.processingStep` tersimpan —
     /// inilah yang membuat "coba lagi" idempoten (tidak upload ulang kalau sudah `.uploaded`, dst).
     private func runSteps(_ meeting: Meeting) async {
+        let startStep = meeting.processingStep.map { String(describing: $0) } ?? "nil"
+        Log.processing.info("runSteps mulai dari langkah \(startStep, privacy: .public)")
         do {
             if meeting.processingStep == nil {
                 meeting.processingStep = .saved
@@ -313,6 +316,8 @@ final class MeetingProcessor {
     /// Memetakan error provider ke `Meeting.lastErrorKind`/`lastErrorMessage` (layar 13).
     /// Error jaringan -> `.queued` (requirement S: lanjut otomatis saat koneksi pulih), bukan `.failed`.
     private func handleFailure(_ meeting: Meeting, error: Error) {
+        let step = meeting.processingStep.map { String(describing: $0) } ?? "nil"
+        Log.processing.error("langkah gagal di \(step, privacy: .public): \(String(describing: error), privacy: .public)")
         switch error {
         case TranscriptionError.network, SummaryError.network:
             meeting.status = .queued

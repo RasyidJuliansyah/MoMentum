@@ -5,12 +5,14 @@
 //  Created by Rasyid Juliansyah on 24/11/26.
 //
 
+import os
 import SwiftUI
 import SwiftData
 
 @main
 struct MoMentumApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     var sharedModelContainer: ModelContainer = {
         #if DEBUG
         // UI test: service juga harus memakai database in-memory, bukan data asli di perangkat.
@@ -76,5 +78,9 @@ struct MoMentumApp: App {
                 .environment(networkMonitor)
         }
         .modelContainer(sharedModelContainer)
+        .onChange(of: scenePhase) { _, phase in
+            // Pasangan dengan log merge/upload: menunjukkan apakah gagal terjadi setelah app ke background.
+            Log.lifecycle.info("scenePhase: \(String(describing: phase), privacy: .public)")
+        }
     }
 }

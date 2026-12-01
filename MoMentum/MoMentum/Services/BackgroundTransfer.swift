@@ -1,3 +1,4 @@
+import os
 import Foundation
 
 /// Cara mengirim satu permintaan HTTP (dengan body) dan menerima respons utuh. Dipisah supaya provider
@@ -140,6 +141,7 @@ nonisolated final class BackgroundTransfer: NSObject, HTTPTransport, URLSessionD
                 }
                 let task = session.uploadTask(with: request, fromFile: bodyFile)
                 task.taskDescription = key
+                Log.transfer.info("task.resume: task \(task.taskIdentifier, privacy: .public), path \(request.url?.path ?? "-", privacy: .public)")
                 task.resume()
             }
         }
@@ -151,6 +153,7 @@ nonisolated final class BackgroundTransfer: NSObject, HTTPTransport, URLSessionD
 
     /// Dipanggil `AppDelegate` saat iOS membangunkan app untuk permintaan yang selesai di background.
     func handleEventsForBackgroundSession(completionHandler: @escaping () -> Void) {
+        Log.lifecycle.info("handleEventsForBackgroundURLSession: app dibangunkan iOS")
         lock.withLock { finishEventsHandler = completionHandler }
         _ = session // membuat ulang session supaya event dikirim ke delegate ini
     }
@@ -164,6 +167,13 @@ nonisolated final class BackgroundTransfer: NSObject, HTTPTransport, URLSessionD
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let data = lock.withLock { responseData.removeValue(forKey: task.taskIdentifier) } ?? Data()
         guard let key = task.taskDescription else { return }
+        if let error {
+            let code = (error as NSError).code
+            Log.transfer.error("didCompleteWithError: task \(task.taskIdentifier, privacy: .public), kode \(code, privacy: .public), \(error.localizedDescription, privacy: .public)")
+        } else {
+            let status = (task.response as? HTTPURLResponse)?.statusCode ?? -1
+            Log.transfer.info("didComplete: task \(task.taskIdentifier, privacy: .public), status \(status, privacy: .public), \(data.count, privacy: .public) byte balasan")
+        }
         let result: Result<(status: Int, data: Data), Error>
         if let error {
             result = .failure(TransferError.network(error.localizedDescription))

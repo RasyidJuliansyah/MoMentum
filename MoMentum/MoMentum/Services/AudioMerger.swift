@@ -1,3 +1,4 @@
+import os
 import Foundation
 import AVFoundation
 
@@ -14,6 +15,8 @@ enum AudioMerger {
     /// terurut (`Segment.index`), `AudioMerger` tidak mengurutkan ulang.
     static func merge(segmentURLs: [URL]) async throws -> URL {
         guard !segmentURLs.isEmpty else { throw AudioMergerError.noSegments }
+        let started = Date()
+        Log.merge.info("merge mulai: \(segmentURLs.count, privacy: .public) segmen")
 
         let composition = AVMutableComposition()
         guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -34,7 +37,15 @@ enum AudioMerger {
             throw AudioMergerError.exportFailed("Gagal membuat export session")
         }
 
-        try await export.export(to: outputURL, as: .m4a)
+        do {
+            try await export.export(to: outputURL, as: .m4a)
+        } catch {
+            let elapsed = Date().timeIntervalSince(started)
+            Log.merge.error("merge gagal setelah \(elapsed, format: .fixed(precision: 1), privacy: .public) dtk: \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
+        let elapsed = Date().timeIntervalSince(started)
+        Log.merge.info("merge selesai dalam \(elapsed, format: .fixed(precision: 1), privacy: .public) dtk")
         return outputURL
     }
 }
