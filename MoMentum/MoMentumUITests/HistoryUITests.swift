@@ -26,7 +26,10 @@ final class HistoryUITests: XCTestCase {
 
         let sprint = card(app, "Sprint Planning S24")
         XCTAssertTrue(sprint.waitForExistence(timeout: 5))
-        app.buttons["Hapus"].firstMatch.tap()
+        // Kartu Memproses/Antre juga punya tombol Hapus: pilih yang berada di dalam kartu Sprint.
+        let deleteButton = app.buttons.matching(identifier: "Hapus").allElementsBoundByIndex
+            .first { sprint.frame.intersects($0.frame) }
+        try XCTUnwrap(deleteButton, "Kartu Sprint Planning harus punya tombol Hapus").tap()
         XCTAssertTrue(app.staticTexts["Hapus meeting ini?"].waitForExistence(timeout: 3))
         attach(app, "04-hapus-konfirmasi")
 
