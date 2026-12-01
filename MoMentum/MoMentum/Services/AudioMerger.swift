@@ -1,6 +1,6 @@
-import os
-import Foundation
 import AVFoundation
+import Foundation
+import os
 
 enum AudioMergerError: Error {
     case noSegments
