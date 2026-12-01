@@ -6,12 +6,15 @@ struct HomeView: View {
     /// Minta layar rekam dibuka (oleh `MainTabView`) dengan konteks opsional.
     var onRecord: (MeetingContextDraft?) -> Void = { _ in }
     var onOpenSettings: () -> Void = {}
+    /// Dipanggil setelah rekaman impor disimpan, supaya `MainTabView` membuka Riwayat.
+    var onImported: () -> Void = {}
 
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
     @AppStorage(AppStorageKey.userName) private var userName = ""
     @State private var isEditingContext = false
     /// Konteks yang diisi sebelum rekam lewat tombol "Isi judul, agenda & istilah dulu".
     @State private var pendingContext: MeetingContextDraft?
+    @State private var isPickingImport = false
 
     var body: some View {
         ScrollView {
@@ -21,14 +24,17 @@ struct HomeView: View {
                     .padding(.top, 28)
                 recordSection
                     .padding(.top, 40)
+                ImportRecordingCard { isPickingImport = true }
+                    .padding(.top, MSpace.md)
                 WeeklyActivityCard(stats: WeeklyStats(meetings: meetings))
-                    .padding(.top, 48)
+                    .padding(.top, MSpace.md)
             }
             .padding(.horizontal, MSpace.screen)
             .padding(.bottom, MSpace.lg)
         }
         .scrollBounceBehavior(.basedOnSize)
         .screenBackground(MBackground.deep)
+        .importsRecording(isPicking: $isPickingImport, onImported: onImported)
         .sheet(isPresented: $isEditingContext) {
             MeetingContextSheet(initial: pendingContext ?? MeetingContextDraft()) { draft in
                 pendingContext = draft

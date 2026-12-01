@@ -25,7 +25,8 @@ struct MainTabView: View {
             Tab("Beranda", systemImage: "house", value: AppTab.home) {
                 HomeView(
                     onRecord: { context in startRecording(context) },
-                    onOpenSettings: { selection = .settings }
+                    onOpenSettings: { selection = .settings },
+                    onImported: { selection = .history }
                 )
             }
             Tab("Riwayat", systemImage: "clock.arrow.circlepath", value: AppTab.history) {
