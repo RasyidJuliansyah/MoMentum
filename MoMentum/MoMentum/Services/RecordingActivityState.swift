@@ -13,7 +13,8 @@ nonisolated enum RecordingActivityState {
     /// Puncak (bukan rerata) supaya suara pendek tetap terlihat di jendela waktu yang panjang.
     static func peak(of samples: ArraySlice<Double>) -> UInt8 {
         guard let loudest = samples.max() else { return 0 }
-        return UInt8((min(1, max(0, loudest)) * 255).rounded())
+        // Kurva yang sama dengan layar rekam, supaya suara bicara terlihat jelas di layar kunci.
+        return UInt8((WaveformCurve.expand(loudest) * 255).rounded())
     }
 
     /// Tambah batang terbaru di kanan, buang yang tertua.

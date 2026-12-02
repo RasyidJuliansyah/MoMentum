@@ -9,6 +9,11 @@ final class RecordingActivityControllerTests: XCTestCase {
         RecordingActivityController(client: client, interval: interval, input: { [unowned self] in self.input })
     }
 
+    /// Batang yang diharapkan untuk level mentah tertentu (kurva sama dengan layar rekam).
+    private static func bar(_ raw: Double) -> UInt8 {
+        UInt8((WaveformCurve.expand(raw) * 255).rounded())
+    }
+
     private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition(), Date() < deadline {
@@ -37,11 +42,11 @@ final class RecordingActivityControllerTests: XCTestCase {
 
         input = RecordingActivityInput(phase: .recording, elapsed: 1, levels: [0.2, 0.8, 0.4])
         await waitUntil { client.updates.count >= 1 }
-        XCTAssertEqual(client.updates.first?.levels.last, 204, "Puncak 0,8 dari tiga sampel baru")
+        XCTAssertEqual(client.updates.first?.levels.last, Self.bar(0.8), "Puncak 0,8 dari tiga sampel baru")
 
         input = RecordingActivityInput(phase: .recording, elapsed: 2, levels: [0.2, 0.8, 0.4, 0.1, 0.3])
         await waitUntil { client.updates.count >= 2 }
-        XCTAssertEqual(client.updates.last?.levels.last, 77, "Hanya sampel sesudah pembaruan sebelumnya: puncak 0,3")
+        XCTAssertEqual(client.updates.last?.levels.last, Self.bar(0.3), "Hanya sampel sesudah pembaruan sebelumnya: puncak 0,3")
         XCTAssertEqual(client.updates.last?.levels.count, RecordingActivityState.barCount)
     }
 

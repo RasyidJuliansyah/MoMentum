@@ -10,7 +10,6 @@ struct RecordingScreen: View {
     var onStop: () -> Void = {}
 
     /// Jumlah bar gelombang, ±11 detik suara terakhir (5 level per detik).
-    private let waveformBarCount = 56
 
     var body: some View {
         VStack(spacing: 0) {
@@ -141,13 +140,18 @@ struct RecordingScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Seluruh lebar = level suara asli, terbaru di kanan lalu bergeser ke kiri (±11 detik terakhir).
-    /// Sebelum cukup data, sisi kiri diisi bar minimum (hening).
+    /// Seluruh lebar = level suara asli, terbaru di kanan lalu bergulir ke kiri. Sebelum cukup data,
+    /// sisi kiri diisi bar minimum (hening).
     private var liveWaveform: some View {
-        let count = waveformBarCount
-        let recent = Array(snapshot.levels.suffix(count))
-        let padded = Array(repeating: 0.0, count: count - recent.count) + recent
-        return WaveformView(levels: padded, progress: 1, color: MColor.n0, barWidth: 3, spacing: 4)
+        // Gulir kontinu dengan kurva dan peredaman (lihat `LiveWaveformView`), bukan lompat tiap 0,2 detik.
+        LiveWaveformView(
+            levels: snapshot.levels,
+            isRunning: snapshot.isRecording,
+            sampleToken: snapshot.elapsed,
+            color: MColor.n0,
+            barWidth: 3,
+            spacing: 4
+        )
             .frame(height: 104)
             .frame(height: 128)
             .opacity(snapshot.isRecording ? 1 : 0.6)

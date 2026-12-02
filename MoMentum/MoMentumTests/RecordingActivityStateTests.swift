@@ -4,7 +4,9 @@ import XCTest
 /// Pemetaan data rekaman ke isi Live Activity (layar kunci), tanpa ActivityKit.
 final class RecordingActivityStateTests: XCTestCase {
     func testPeakTakesLoudestSampleScaledTo255() {
-        XCTAssertEqual(RecordingActivityState.peak(of: [0.1, 0.5, 0.2][...]), 128)
+        // Puncak diambil dari sampel terkeras, lalu dilewatkan kurva yang sama dengan layar rekam.
+        let expected = UInt8((WaveformCurve.expand(0.5) * 255).rounded())
+        XCTAssertEqual(RecordingActivityState.peak(of: [0.1, 0.5, 0.2][...]), expected)
         XCTAssertEqual(RecordingActivityState.peak(of: [1.0][...]), 255)
         XCTAssertEqual(RecordingActivityState.peak(of: [0.0, 0.0][...]), 0)
     }
