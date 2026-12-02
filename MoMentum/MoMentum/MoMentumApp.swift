@@ -39,6 +39,8 @@ struct MoMentumApp: App {
     /// Satu perekam untuk seluruh app. Jangan dibuat di `body`: `body` dihitung ulang berkali-kali
     /// dan perekam baru akan memutus rekaman yang sedang berjalan.
     private let audioRecorder: AudioRecorder
+    /// Kartu rekaman di layar kunci dan Dynamic Island (Live Activity).
+    private let recordingActivity: RecordingActivityController
 
     init() {
         Log.lifecycle.info("app diluncurkan")
@@ -55,7 +57,12 @@ struct MoMentumApp: App {
             summaryProvider: AutoSummaryProvider()
         )
         meetingProcessor = processor
-        audioRecorder = AudioRecorder(modelContext: context)
+        let recorder = AudioRecorder(modelContext: context)
+        audioRecorder = recorder
+        let activity = RecordingActivityController.make(for: recorder)
+        recordingActivity = activity
+        // Kartu sisa dari rekaman yang terputus (app dihentikan paksa) tidak boleh tertinggal di layar kunci.
+        Task { await activity.endOrphans() }
         // D5: retensi 30 hari default (lihat AppStorageKey.audioRetentionDays, wilayah UI).
         // Kunci dibaca langsung di sini karena belum ada constant bersama; kalau sesi UI
         // mengubah nama kunci, sesuaikan string di bawah.
@@ -79,6 +86,7 @@ struct MoMentumApp: App {
         WindowGroup {
             ContentView()
                 .environment(audioRecorder)
+                .environment(recordingActivity)
                 .environment(meetingProcessor)
                 .environment(networkMonitor)
         }

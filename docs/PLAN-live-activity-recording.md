@@ -70,26 +70,32 @@ Cadangan jika hasil S0 mengecewakan: kartu hanya menampilkan durasi, titik rekam
 |---|---|---|
 | Target Widget Extension tidak bisa ditambah lewat `project.xcproj` dari terminal | Sedang | S0 mencobanya lebih dulu. Jika gagal, target dibuat lewat Xcode (satu kali, kira-kira 5 menit) dan sisanya dikerjakan di kode. |
 | Pembaruan dibatasi sistem sehingga gelombang tersendat | Sedang sampai tinggi | Desain di bagian C sudah memakai laju rendah. Ukur di S0. |
-| Akun Apple gratis membatasi pendaftaran App ID baru untuk extension | Tidak diketahui | Cek di S0. Jika terbentur, fitur menunggu akun berbayar atau jeda sampai kuota pulih. |
+| Akun Apple gratis membatasi pendaftaran App ID baru untuk extension | Gugur | Build untuk perangkat berhasil dengan tanda tangan untuk app dan extension (2 Des 2026). |
 | Live Activity gagal dibuat (dimatikan pengguna, batas jumlah aktif) | Sedang | Rekaman jalan terus. Kegagalan hanya dicatat di log diagnostik. Pengaturan menampilkan petunjuk jika `areActivitiesEnabled` bernilai false. |
 | Pembaruan tiap detik menambah konsumsi baterai | Rendah, karena rekaman audio sudah menahan CPU | Ukur selisih baterai pada rekaman 30 menit di S0. |
 
 ## F. Daftar tugas berurutan
 
 ### Tahap 0, spike (satu sesi, hasilnya menentukan sisanya)
-- [ ] **S0.1** Tambah target `MoMentumWidgets` dengan Live Activity minimal: timer dan 30 batang dari data acak. Catat apakah berkas proyek bisa diedit dari terminal.
-- [ ] **S0.2** Uji di iPhone 11: perbarui 1 kali per detik, 1 kali per 2 detik, lalu 5 kali per detik. Catat apakah tersendat, dibatasi, atau berhenti (pemilik project menonton layar kunci, log di `diagnostics.log`).
+- [x] **S0.1** Target Widget Extension ditambah (3 Des 2026, lihat catatan di bawah). Berkas proyek **tidak** bisa ditanami extension dari terminal; Xcode yang menulisnya.
+- [ ] **S0.2** Uji di iPhone 11 (build Debug punya pemilih laju di Pengaturan, "Laju layar kunci (uji)"): perbarui 1 kali per detik, 1 kali per 2 detik, lalu 5 kali per detik. Catat apakah tersendat, dibatasi, atau berhenti (pemilik project menonton layar kunci, log di `diagnostics.log`).
 - [ ] **S0.3** Ukur baterai dan pastikan rekaman tidak putus. Putuskan laju final dan apakah kunci `FrequentUpdates` dipakai.
 
+**Catatan S0.1 (2 Des 2026):**
+- Percobaan dari terminal gagal: sekitar 40 nama fase dan belasan kunci dependensi dicoba, `.appex` tidak pernah masuk ke `PlugIns`. Hanya `compile-sources`, `frameworks`, `resources`, dan `headers` yang dikenal sebagai nama fase, dan kunci tak dikenal diabaikan tanpa peringatan.
+- Setelah pemilik project menambah target lewat Xcode, format penanamannya terbaca: fase objek `{"kind": "copy", "name": "Embed Foundation Extensions", "bundle-base-path": "plugins-directory"}` di target app, plus `target-membership` pada produk `.appex` yang menunjuk fase itu (`"MoMentum/copy/Embed Foundation Extensions"`), dan `dependencies` ke target extension.
+- Koreksi yang perlu setelah Xcode menulis proyek: `IPHONEOS_DEPLOYMENT_TARGET` extension terisi `27.2` (app 26.0), diubah ke `26.0`. Bundle id extension: `com.skolla.MoMentum.MoMentumWidgets`, produk `MoMentumWidgetsExtension.appex`.
+- Folder `Shared/` menjadi anggota dua target (`MoMentum` dan `MoMentumWidgetsExtension`) untuk `RecordingActivityAttributes`.
+
 ### Tahap 1, Logic
-- [ ] **L1** `RecordingActivityState` (pemetaan level ke batang, tanggal timer saat jeda), dengan tes.
-- [ ] **L2** Protokol `RecordingActivityClient` dan `RecordingActivityController`, dengan tes memakai klien tiruan: mulai saat rekam, perbarui, jeda dan lanjut, akhiri saat simpan atau batal, gagal dibuat tidak mengganggu rekaman.
-- [ ] **L3** Sambungkan ke `AudioRecorder` dan `RecordingView`, lalu akhiri Live Activity yatim saat peluncuran.
-- [ ] **L4** Log diagnostik untuk setiap mulai, perbarui yang gagal, dan akhiri.
+- [x] **L1** `RecordingActivityState` (pemetaan level ke batang, tanggal timer saat jeda), dengan tes.
+- [x] **L2** Protokol `RecordingActivityClient` dan `RecordingActivityController`, dengan tes memakai klien tiruan: mulai saat rekam, perbarui, jeda dan lanjut, akhiri saat simpan atau batal, gagal dibuat tidak mengganggu rekaman.
+- [x] **L3** Sambungkan ke `AudioRecorder` dan `RecordingView`, lalu akhiri Live Activity yatim saat peluncuran.
+- [x] **L4** Log diagnostik (mulai, diakhiri beserta jumlah pembaruan, gagal dimulai, dimatikan di Pengaturan iPhone).
 
 ### Tahap 2, UI
 - [ ] **UI1** Desain Figma: kartu layar kunci, Dynamic Island compact, expanded, dan minimal, dengan primary color biru dan font Rubik sesuai desain lain. Termasuk keadaan jeda.
-- [ ] **UI2** Tampilan widget di target extension, pratinjau Xcode untuk tiap keadaan (merekam, dijeda, hening).
+- [~] **UI2** Tampilan widget (versi spike sudah ada di `MoMentumWidgets/RecordingLiveActivity.swift`, belum mengikuti Figma) di target extension, pratinjau Xcode untuk tiap keadaan (merekam, dijeda, hening).
 - [ ] **UI3** Petunjuk di Pengaturan jika Live Activity dimatikan di iPhone.
 
 ### Tahap 3, uji dan penutup

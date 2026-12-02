@@ -5,6 +5,9 @@ struct SettingsView: View {
     @AppStorage(AppStorageKey.userName) private var userName = ""
     @AppStorage(AppStorageKey.monthlyCostLimitUSD) private var costLimit: Double = 0
     @AppStorage(AppStorageKey.audioRetentionDays) private var retentionDays = 30
+    #if DEBUG
+    @AppStorage(AppDefaultsKey.liveActivityIntervalMs) private var liveActivityIntervalMs = RecordingConstants.liveActivityIntervalMs
+    #endif
 
     @State private var keys: [APIKeyKind: String] = [:]
     @State private var editingKind: APIKeyKind?
@@ -183,6 +186,20 @@ struct SettingsView: View {
                 .pickerStyle(.menu)
                 .tint(MColor.n600)
             }
+            #if DEBUG
+            // Spike S0.2: laju pembaruan gelombang di layar kunci. Berlaku untuk rekaman berikutnya.
+            Divider()
+            deviceRow("waveform", "Laju layar kunci (uji)") {
+                Picker("Laju layar kunci", selection: $liveActivityIntervalMs) {
+                    Text("0,2 dtk").tag(200)
+                    Text("1 dtk").tag(1_000)
+                    Text("2 dtk").tag(2_000)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .tint(MColor.n600)
+            }
+            #endif
             // Build TestFlight/App Store tidak punya profil instalasi (dan tidak kedaluwarsa 7 hari),
             // jadi barisnya hanya muncul untuk build yang dipasang dari Xcode.
             if ProvisioningProfile.currentStatus() != .unavailable {

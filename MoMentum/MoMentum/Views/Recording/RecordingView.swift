@@ -14,6 +14,7 @@ struct RecordingView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.modelContext) private var modelContext
     @Environment(AudioRecorder.self) private var recorder
+    @Environment(RecordingActivityController.self) private var recordingActivity
     @Environment(MeetingProcessor.self) private var processor
     @State private var isConfirmingExit = false
     @State private var isSaving = false
@@ -80,6 +81,8 @@ struct RecordingView: View {
             agenda: draft.trimmedAgenda,
             glossaryTerms: draft.terms
         )
+        // Layar kunci: kartu durasi dan gelombang. Gagal membuatnya tidak mengganggu rekaman.
+        recordingActivity.begin()
     }
 
     private func togglePause() {
