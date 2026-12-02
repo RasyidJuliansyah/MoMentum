@@ -34,6 +34,71 @@ final class AudioRecorderTests: XCTestCase {
         XCTAssertNotNil(recorder.meeting?.endedAt)
     }
 
+    // MARK: - Hapus rekaman (tombol Hapus di sheet simpan)
+
+    private func segmentFiles(of meeting: Meeting) -> [URL] {
+        meeting.segments.map { AudioRecorder.segmentsDirectory().appendingPathComponent($0.fileName) }
+    }
+
+    func testDiscardAfterStopRemovesMeetingAndAudioAndResetsRecorder() throws {
+        let context = try makeInMemoryContext()
+        let recorder = AudioRecorder(modelContext: context, segmentDuration: 60)
+        recorder.start(title: "Salah mulai", agenda: nil, glossaryTerms: [])
+        recorder.mark()
+        let meeting = try XCTUnwrap(recorder.meeting)
+        let files = segmentFiles(of: meeting)
+        recorder.pause() // seperti tombol Stop: perekam dijeda, sheet simpan terbuka
+        XCTAssertTrue(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "File segmen ada sebelum dihapus")
+
+        recorder.discard()
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Meeting>()), 0, "Meeting tidak boleh tersisa di Riwayat")
+        XCTAssertTrue(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }, "Audio rekaman ikut terhapus")
+        XCTAssertEqual(recorder.state, .idle)
+        XCTAssertNil(recorder.meeting)
+        XCTAssertEqual(recorder.elapsed, 0)
+        XCTAssertTrue(recorder.markers.isEmpty)
+        XCTAssertTrue(recorder.levels.isEmpty)
+        XCTAssertEqual(recorder.segmentNumber, 1)
+    }
+
+    func testDiscardWhileStillRecordingStopsRecorderFirst() throws {
+        let context = try makeInMemoryContext()
+        let recorder = AudioRecorder(modelContext: context, segmentDuration: 60)
+        recorder.start(title: "Masih jalan", agenda: nil, glossaryTerms: [])
+        let files = segmentFiles(of: try XCTUnwrap(recorder.meeting))
+
+        recorder.discard()
+
+        XCTAssertEqual(recorder.state, .idle)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Meeting>()), 0)
+        XCTAssertTrue(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    func testRecorderCanStartAgainAfterDiscard() throws {
+        let context = try makeInMemoryContext()
+        let recorder = AudioRecorder(modelContext: context, segmentDuration: 60)
+        recorder.start(title: "Pertama", agenda: nil, glossaryTerms: [])
+        recorder.discard()
+
+        recorder.start(title: "Kedua", agenda: nil, glossaryTerms: [])
+        defer { recorder.discard() }
+
+        XCTAssertEqual(recorder.state, .recording)
+        XCTAssertEqual(recorder.meeting?.title, "Kedua")
+    }
+
+    func testDiscardWhenIdleDoesNothing() throws {
+        let context = try makeInMemoryContext()
+        let existing = Meeting(title: "Rekaman lama")
+        context.insert(existing)
+        let recorder = AudioRecorder(modelContext: context, segmentDuration: 60)
+
+        recorder.discard()
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Meeting>()), 1, "Tidak menyentuh meeting lain")
+    }
+
     func testMarkOnlyRecordsWhileRecording() throws {
         let context = try makeInMemoryContext()
         let recorder = AudioRecorder(modelContext: context, segmentDuration: 60)

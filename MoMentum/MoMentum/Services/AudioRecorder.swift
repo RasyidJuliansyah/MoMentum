@@ -135,6 +135,26 @@ final class AudioRecorder: NSObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
+    /// Membuang rekaman yang sedang berjalan atau dijeda (tombol Hapus di sheet simpan): perekam dihentikan,
+    /// file audio dan `Meeting`-nya dihapus, lalu perekam kembali ke `.idle` supaya bisa merekam lagi.
+    /// Tidak melakukan apa-apa kalau tidak ada rekaman.
+    func discard() {
+        // `.finished` sengaja tidak termasuk: itu rekaman yang sudah disimpan, jangan sampai ikut terhapus.
+        guard state == .recording || state.isPaused, let meeting else { return }
+        stopTimers()
+        recorder?.stop()
+        recorder = nil
+        currentSegment = nil
+        MeetingDeleter.delete(meeting, in: modelContext)
+        self.meeting = nil
+        state = .idle
+        elapsed = 0
+        segmentNumber = 1
+        levels = []
+        markers = []
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     /// Tanpa kategori rekam, `AVAudioRecorder.record()` gagal diam-diam di perangkat (kategori default
     /// `.soloAmbient` tidak boleh merekam). Mode background `audio` di Info.plist membuat rekaman tetap
     /// jalan saat layar terkunci, selama sesi ini aktif.

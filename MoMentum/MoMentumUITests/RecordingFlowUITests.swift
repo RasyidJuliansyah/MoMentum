@@ -47,6 +47,37 @@ final class RecordingFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testDiscardRecordingFromSaveSheet() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-userName", "Rasyid", "-uiTestData", "empty"]
+        app.launch()
+
+        app.buttons["Mulai merekam"].tap()
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5))
+        sleep(2)
+        app.buttons["Stop"].tap()
+        XCTAssertTrue(app.staticTexts["Simpan rekaman"].waitForExistence(timeout: 5))
+        attach(app, "03-simpan-rekaman-ada-hapus")
+
+        // Batal di konfirmasi: rekaman tetap ada, sheet masih terbuka.
+        app.buttons["Hapus"].tap()
+        XCTAssertTrue(app.alerts["Hapus rekaman ini?"].waitForExistence(timeout: 3))
+        attach(app, "03-konfirmasi-hapus")
+        app.alerts.buttons["Batal"].tap()
+        XCTAssertTrue(app.staticTexts["Simpan rekaman"].waitForExistence(timeout: 3), "Batal konfirmasi tidak menghapus apa pun")
+
+        // Hapus: kembali ke Beranda dan Riwayat tetap kosong.
+        app.buttons["Hapus"].tap()
+        XCTAssertTrue(app.alerts["Hapus rekaman ini?"].waitForExistence(timeout: 3))
+        app.alerts.buttons["Hapus"].tap()
+        XCTAssertTrue(app.buttons["Mulai merekam"].waitForExistence(timeout: 5), "Setelah dihapus, kembali ke Beranda")
+
+        app.tabBars.buttons["Riwayat"].tap()
+        XCTAssertTrue(app.staticTexts["Belum ada meeting"].waitForExistence(timeout: 5), "Rekaman yang dihapus tidak masuk Riwayat")
+        attach(app, "04-riwayat-kosong-setelah-hapus")
+    }
+
+    @MainActor
     func testContextFromHomeIsUsedInRecording() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-hasCompletedOnboarding", "YES", "-uiTestData", "empty"]

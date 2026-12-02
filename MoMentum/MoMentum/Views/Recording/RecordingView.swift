@@ -58,7 +58,8 @@ struct RecordingView: View {
                 duration: snapshot.elapsed,
                 levels: snapshot.levels,
                 onSave: save,
-                onCancel: { isSaving = false }
+                onCancel: { isSaving = false },
+                onDiscard: discard
             )
         }
     }
@@ -96,6 +97,14 @@ struct RecordingView: View {
     private func stop() {
         recorder.pause()
         isSaving = true
+    }
+
+    /// Hapus rekaman yang belum disimpan, lalu kembali ke layar sebelumnya. Kartu layar kunci berakhir sendiri
+    /// karena perekam kembali ke `.idle`.
+    private func discard() {
+        recorder.discard()
+        isSaving = false
+        dismiss()
     }
 
     private func save(_ final: MeetingContextDraft, processNow: Bool) {
